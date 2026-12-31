@@ -106,7 +106,7 @@ export async function waSortNow(given?: SortIo, now = Date.now()): Promise<{ sor
     for (let n = 0; n < 3; n++) {
       const cur = n ? await io.notice(row.id) : row;
       if (!cur?.data?.wa || (n && cur.data.wa.topic)) break;
-      const data = { ...cur.data, ...(g.for ? { for: g.for, kind: "money" } : {}), wa: { ...cur.data.wa, topic, whose: g.to, ...(heard && !cur.data.wa.heard ? { heard } : {}) } };
+      const data = { ...cur.data, ...(g.for ? { for: g.for, kind: "money" } : {}), wa: { ...cur.data.wa, topic, whose: g.to, ...(who.name ? { known: who.name } : {}), ...(heard && !cur.data.wa.heard ? { heard } : {}) } };
       if (await io.save(cur, data)) { row.data = data; sorted++; break; }
     }
   }

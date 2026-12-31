@@ -1,4 +1,5 @@
-/* Reminders that reach a phone with the app closed. Every minute the database asks the app's server (/api/remind) what's
+/* Reminders that reach a phone with the app closed. (Dec 30, Jacob: "cut it down to what it needs to say") Each one: a few
+ * words on top, the job and the one thing to know under them (lib/pushwords). Every minute the database asks the app's server (/api/remind) what's
  * due; the server reads the company's to-dos, meetings and notices and sends each person's phones what's for them, once.
  * (Dec 28, Jacob: "it pops up like a million notifications… go through it") All of it, and nothing else:
  *   - a work-day morning, one message: what's for today, what's late, what's first at a set time (the admin: whose lists
@@ -14,6 +15,7 @@
  * What was sent is kept, so a thing is never sent twice. Everything about the person's day is in their own time zone (the
  * phone says which). */
 import { chatDue, type ChatFacts, type ChatRow } from "./chatdue";
+import { bare, fit, jobUnder, person as nameOfPerson, place, some, under } from "./pushwords";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { newVapidKeys, sendPush, type VapidKeys, type PushTarget } from "./webpush";
 import { mailConfigured, send } from "./mail.server";
@@ -120,7 +122,7 @@ export function minOf(t?: string): number | null {
 const clock = (min: number) => `${((Math.floor(min / 60) + 11) % 12) + 1}${min % 60 ? ":" + pad(min % 60) : ""} ${min >= 720 ? "PM" : "AM"}`;
 
 /* ---------------- what's due for one person, now ---------------- */
-type Task = { id: string; jobId?: string; title: string; /** (Dec 23) to go over at the next visit or meeting there: no day on purpose */ goOver?: boolean; owner: string; also?: string[]; state: string; due?: string; at?: string; /** (Dec 8) waiting: the day it's checked again, and what's asked then */ followUp?: string; check?: string; repeatAt?: string; step?: string; hold?: boolean; paused?: boolean; urgent?: boolean; nudge?: { by: string; at: string; day?: string }; log?: { date: string; time?: string; text: string; who?: string }[];
+type Task = { id: string; jobId?: string; title: string; /** the same in a few words */ short?: string; /** (Dec 23) to go over at the next visit or meeting there: no day on purpose */ goOver?: boolean; owner: string; also?: string[]; state: string; due?: string; at?: string; /** (Dec 8) waiting: the day it's checked again, and what's asked then */ followUp?: string; check?: string; repeatAt?: string; step?: string; hold?: boolean; paused?: boolean; urgent?: boolean; nudge?: { by: string; at: string; day?: string }; log?: { date: string; time?: string; text: string; who?: string }[];
   /** (Dec 4) who's watching it (whoever gave it or asked for it is too), how late it went before it was moved, how often it was moved after that, and when the admin last checked in on it */
   followers?: string[]; unwatched?: string[]; givenBy?: string; by?: string; lateFrom?: string; rolls?: number; checkIn?: { by: string; day: string } };
 const MON_NAME = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -133,26 +135,30 @@ const setAfter = (t: Task, day: string, time: number) => {
   return at != null && at > time;
 };
 type Meeting = { id: string; jobId?: string; kind?: string; title: string; date: string; start: number; dur?: number; people?: string[]; where?: string; by?: string; done?: boolean | string };
-type Notice = { id: string; jobId?: string; text: string; unread?: boolean; mail?: unknown; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string; /** (Dec 30) an answer on a PO (lib/tellus.server) */ answer?: { head: string; more?: string }; /** (Dec 27) a WhatsApp message: who it's for (lib/wasort) */ wa?: { whose?: string; topic?: string; echo?: boolean } };
+type Notice = { id: string; jobId?: string; text: string; unread?: boolean; mail?: unknown; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string; /** (Dec 30) an answer on a PO (lib/tellus.server) */ answer?: { head: string; more?: string }; /** (Dec 27) a WhatsApp message: who it's for (lib/wasort); (Dec 30) who wrote it: the name we know him by, else his own */ wa?: { whose?: string; topic?: string; echo?: boolean; known?: string; name?: string; from?: string; body?: string } };
 /** a record and when it was saved: its day (where the person is) and the moment */
 export type Rec<T> = { data: T; saved: string; at?: number };
-/* what someone sent you that can't wait: said the way a phone shows it, a title and a line under it */
-const NOTICE_PUSH: [RegExp, (m: RegExpMatchArray) => { title: string; body: string }][] = [
-  [/^Urgent from ([^:]+): (.+)$/, (m) => ({ title: `Urgent from ${m[1]}`, body: m[2] })],
+/** a to-do, or anything else, on its job: the words without the job in them, and the job once */
+const onJob = (words: string, job: string): string => { const w = bare(words, job); return under(w, jobUnder(w, job)); };
+/* what someone sent you that can't wait: said the way a phone shows it, a few words and a line under them */
+const NOTICE_PUSH: [RegExp, (m: RegExpMatchArray, job: string) => { title: string; body: string }][] = [
+  [/^Urgent from ([^:]+): (.+)$/, (m, job) => ({ title: `Urgent from ${m[1]}`, body: onJob(m[2], job) })],
   /* (Dec 1) a to-do given to you; a note on one you're on (yours, shared, watched, asked for or given) */
-  [/^New from ([^:]+): (.+)$/, (m) => ({ title: `New from ${m[1]}`, body: m[2] })],
-  [/^Note from ([^:]+): (.+)$/, (m) => ({ title: `Note from ${m[1]}`, body: m[2] })],
-  [/^(.+?) needs (.+) at (.+?) · by (.+)$/, (m) => ({ title: `${m[1]} needs ${m[2]}`, body: `${m[3]} · by ${m[4]}` })],
+  [/^New from ([^:]+): (\d+ to-dos)(?: at (.+))?$/, (m, job) => ({ title: `${nameOfPerson(m[1])} gave you ${m[2]}`, body: place(job || m[3]) })],
+  [/^New from ([^:]+): (.+)$/, (m, job) => ({ title: `${nameOfPerson(m[1])} gave you a to-do`, body: onJob(m[2], job) })],
+  [/^Note from ([^:]+): (.+?) · (.+)$/, (m, job) => ({ title: `Note from ${m[1]}`, body: `${bare(m[2], job)}: ${fit(m[3])}` })],
+  [/^Note from ([^:]+): (.+)$/, (m, job) => ({ title: `Note from ${m[1]}`, body: onJob(m[2], job) })],
+  [/^(.+?) needs (.+) at (.+?) · by (.+)$/, (m) => ({ title: `${nameOfPerson(m[1])} needs ${m[2]}`, body: under(place(m[3]), `by ${m[4]}`) })],
   [/^On the way · (.+)$/, (m) => ({ title: "On the way", body: m[1] })],
   [/^Dropped off · (.+)$/, (m) => ({ title: "Dropped off", body: m[1] })],
   /* the admin's Remind on a line that has no reminder of its own (the crew list, the daily updates, a step…) */
-  [/^(.+?) reminded you: (.+)$/, (m) => ({ title: `${m[1]} reminded you`, body: m[2] })],
+  [/^(.+?) reminded you: (.+)$/, (m, job) => ({ title: `${nameOfPerson(m[1])} reminded you`, body: onJob(m[2], job) })],
 ];
 /** (Dec 4) any update in the Inbox, said the way a phone shows it — the ones above, the app's other updates (a to-do
  *  finished, a daily update, tomorrow's crews…), and anything else: its first words on top, the rest under them */
-export function sayNotice(text: string): { title: string; body: string; group?: string; line?: string } {
+export function sayNotice(text: string, job = ""): { title: string; body: string; group?: string; line?: string } {
   const t = String(text || "").trim();
-  for (const [re, say] of NOTICE_PUSH) { const m = t.match(re); if (m) return say(m); }
+  for (const [re, say] of NOTICE_PUSH) { const m = t.match(re); if (m) return say(m, job); }
   let m: RegExpMatchArray | null;
   /* (Dec 7) said the way the Inbox says it: "Yaakov completed a to-do", the to-do under it */
   if ((m = t.match(/^Done · (.+?)(?: · “(.+)”)? · ([^·]+)$/))) return { title: `${m[3].trim()} completed a to-do`, body: m[2] ? `${m[1]} · “${m[2]}”` : m[1] };
@@ -164,9 +170,9 @@ export function sayNotice(text: string): { title: string; body: string; group?: 
   }
   if ((m = t.match(/^Crews (.+?), from ([^:]+): (.*)$/))) return { title: `Crews ${m[1]} · from ${m[2].trim()}`, body: m[3] };
   if ((m = t.match(/^Deleted · (.+?) · by (.+)$/))) return { title: `${m[2]} deleted a to-do`, body: m[1] };
-  if ((m = t.match(/^(.+?) needs you to pick up (.+)$/))) return { title: `${m[1]} needs you to pick up`, body: m[2] };
+  if ((m = t.match(/^(.+?) needs you to pick up (.+)$/))) return { title: `Pick up ${bare(m[2], job)}`, body: under(`For ${nameOfPerson(m[1])}`, place(job)) };
   const cut = t.search(/: | · /);
-  return cut > 0 ? { title: t.slice(0, cut), body: t.slice(cut + (t[cut] === ":" ? 2 : 3)) } : { title: "Tile OS", body: t };
+  return cut > 0 ? { title: t.slice(0, cut), body: t.slice(cut + (t[cut] === ":" ? 2 : 3)) } : { title: fit(t, 90), body: "" };
 }
 /** (Dec 4) what's in someone's Inbox, the same as the app's: an update for them, or for everyone — never one they did
  *  themselves, never the background (a client added, an import), the books only money; the crews and a client's login
@@ -186,7 +192,8 @@ export function inboxHas(n: Notice, person: string, role?: string): boolean {
 export function worthABuzz(n: Notice, role?: string): boolean {
   /* (Dec 30) an email: Gmail or Outlook rang already */
   if (n.mail) return false;
-  if (n.wa) return true;
+  /* (Dec 30) a WhatsApp from someone. Never one we sent: it came back to whoever wrote it, as news */
+  if (n.wa) return !n.wa.echo;
   const t = String(n.text || "");
   if (/^(?:New|Urgent|Note) from /.test(t) || /^\S+ (?:reminded you|sent you a list|needs you to pick up)\b/.test(t) || (/ needs .+ at .+ · by /.test(t) && !!n.for)) return true;
   return ["owner", "pm", "office"].includes(role || "") && (n.open?.t === "ipo" || n.open?.t === "book");
@@ -206,7 +213,9 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
   part?: "timed" | "digest" } = {}): PushMessage[] {
   const out: PushMessage[] = [];
   const mine = (t: Task) => t.state === "now" && !t.hold && !t.paused && (t.owner === person || !!t.also?.includes(person));
-  const where = (id?: string) => { const n = jobName(id); return n ? ` · ${n}` : ""; };
+  /* (Dec 30) a to-do's few words, without its job in them, and its job for the line under them (once) */
+  const todo = (t: Task) => bare(t.short || t.title, jobName(t.jobId));
+  const at = (said: string, id?: string) => jobUnder(said, jobName(id));
   const nowMs = more.nowMs ?? Date.now();
   /* (Dec 23, lib/appts) today's things set for a time: the meetings and walkthroughs, the to-dos at a time (not one given
      its time after that time had passed) */
@@ -226,7 +235,8 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
     const day = back ? dueDay(t.followUp, saved) : dueDay(t.due, saved);
     /* at its time, and not hours later (the check was down): only within two hours */
     if (time == null || day !== now.day || time > now.min || now.min - time > 120 || setAfter(t, day, time)) continue;
-    out.push({ title: `${back ? "Check now" : "Due now"} · ${clock(time)}`, body: `${back && t.check ? t.check : t.title}${where(t.jobId)}`, tag: `t:${person}:${t.id}:${day}:${time}`, open: { t: "task", id: t.id, seen: `due:${t.id}:${day}:${time}` } });
+    const said = back ? (t.check ? bare(t.check, jobName(t.jobId)) : `Check: ${todo(t)}`) : todo(t);
+    out.push({ title: said, body: under(clock(time), at(said, t.jobId)), tag: `t:${person}:${t.id}:${day}:${time}`, open: { t: "task", id: t.id, seen: `due:${t.id}:${day}:${time}` } });
   }
   for (const e of meetings) {
     if (e.done || !e.people?.includes(person) || e.date !== now.day) continue;
@@ -234,18 +244,19 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
     if (apptOfEvent(e)?.site) continue;
     /* 15 minutes before, until it starts */
     if (now.min < e.start - 15 || now.min > e.start) continue;
-    out.push({ title: `In ${Math.max(1, e.start - now.min)} min · ${clock(e.start)}`, body: `${e.title}${where(e.jobId)}`, tag: `e:${person}:${e.id}:${e.date}:${e.start}`, open: { t: "event", id: e.id, seen: `soon:${e.id}:${e.date}:${e.start}` } });
+    const said = bare(e.title, jobName(e.jobId));
+    out.push({ title: said, body: under(clock(e.start), at(said, e.jobId)), tag: `e:${person}:${e.id}:${e.date}:${e.start}`, open: { t: "event", id: e.id, seen: `soon:${e.id}:${e.date}:${e.start}` } });
   }
   /* (Dec 23, Jacob: "Yaakov was supposed to measure it, and he forgot… the system has to constantly check on things and
      tell him, did you do this already?") anything set for a time (lib/appts): somewhere to go, an hour before; its time
      over and not marked done, "Did it happen?"; nobody answered an hour after that, the admin and whoever set it */
   for (const a of appts) {
-    const inIt = a.people.includes(person);
+    const inIt = a.people.includes(person), said = bare(a.title, jobName(a.jobId));
     if (inIt && a.site && now.min >= remindAt(a) && now.min < a.start - 30)
-      out.push({ title: `In ${a.start - now.min} min · ${clock(a.start)}`, body: `${a.title}${where(a.jobId)}`, tag: `v:${person}:${apptKey(a)}`, open: openOf(a) });
+      out.push({ title: said, body: under(clock(a.start), at(said, a.jobId)), tag: `v:${person}:${apptKey(a)}`, open: openOf(a) });
     /* (Dec 28) whoever is out at the jobs. The office has it on Today */
     if (inIt && role0 === "site" && now.min >= askAt(a) && now.min - askAt(a) <= 120)
-      out.push({ title: `Did it happen? · ${clock(a.start)}`, body: `${a.title}${where(a.jobId)}`, tag: `d:${person}:${apptKey(a)}`, open: { t: "didit", k: apptKey(a) } });
+      out.push({ title: "Did it happen?", body: under(said, at(said, a.jobId)), tag: `d:${person}:${apptKey(a)}`, open: { t: "didit", k: apptKey(a) } });
   }
   /* someone reminded you (the admin's Remind): right away, once for each time they tapped it */
   const nudged = new Map<string, Task[]>();
@@ -258,8 +269,8 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
   }
   for (const [k, ts] of nudged) {
     const by = k.split(":")[0];
-    const who = more.nameOf?.(by) || "Someone";
-    out.push({ title: `${who} reminded you`, body: ts.length === 1 ? `${ts[0].title}${where(ts[0].jobId)}` : `${ts.length} things · ${ts.slice(0, 2).map((t) => t.title).join(" · ")}${ts.length > 2 ? " · and more" : ""}`, tag: `r:${person}:${k}`, open: ts.length === 1 ? { t: "task", id: ts[0].id } : { t: "late" } });
+    const who = nameOfPerson(more.nameOf?.(by)) || "Someone";
+    out.push({ title: `${who} reminded you`, body: ts.length === 1 ? under(todo(ts[0]), at(todo(ts[0]), ts[0].jobId)) : some(ts.length, "to-do"), tag: `r:${person}:${k}`, open: ts.length === 1 ? { t: "task", id: ts[0].id } : { t: "late" } });
   }
   /* (Dec 4) what lands in their Inbox and is worth it, right away: what came in the last few minutes (by when it was made —
      an update only marked read or unread later isn't new), once */
@@ -272,13 +283,13 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
     /* (Dec 27) a WhatsApp message: only the one it's for (no phone of his on the list: the owner's). Not sorted yet: a
        few minutes more, then everyone's as before */
     if (n.wa && !n.wa.echo && (n.wa.whose ? (more.reach?.(n.wa.whose) === false ? myRole !== "owner" : n.wa.whose !== person) : nowMs - when < 4 * 60e3)) continue;
-    out.push({ ...(n.answer ? { title: n.answer.head, body: [jobName(n.jobId), n.answer.more].filter(Boolean).join(". ") } : sayNotice(n.text)), tag: `n:${person}:${n.id}`, open: n.open?.t ? { ...n.open } : { t: "inbox" } });
+    out.push({ ...(n.answer ? { title: n.answer.head, body: under(place(jobName(n.jobId)), fit(n.answer.more)) } : n.wa ? { title: nameOfPerson(n.wa.known || n.wa.name) || "WhatsApp", body: fit(n.wa.body || n.text, 160) } : sayNotice(n.text, jobName(n.jobId))), tag: `n:${person}:${n.id}`, open: n.open?.t ? { ...n.open } : { t: "inbox" } });
   }
   }
   if (more.part === "timed") return out;
-  /* (Dec 28, Jacob: "a million notifications") one message in the morning (7:30 until 11), a work day: what's first at a set
-     time, how many are for today and how many are late. The admin: whose lists aren't moving, in a few words. It was up to
-     four of them in the morning, one at 1 PM and one at 5:30 */
+  /* (Dec 28, Jacob: "a million notifications") one message in the morning (7:30 until 11), a work day: how many are for today
+     and how many are late. (Dec 30) Under it two things at the most: the crew list that wasn't sent, then, the admin, whose
+     lists aren't moving; anyone else (and an admin with nothing to chase), what's first at a set time */
   const workDay = dow(now.day) >= 1 && dow(now.day) <= 5;
   const line = more.line && more.line > 0 ? more.line : 2;
   if (workDay && !more.quiet && role0 !== "client" && role0 !== "crew" && now.min >= 450 && now.min < 660) {
@@ -297,21 +308,22 @@ export function dueFor(person: string, tasks: Rec<Task>[], meetings: Meeting[], 
         const set = t.lateFrom || dueDay(t.due, saved);
         if (set && workdays(set, now.day) >= line) per.set(t.owner, (per.get(t.owner) || 0) + 1);
       }
-      const whose = [...per.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${more.nameOf?.(k) || "Someone"} ${n}`);
-      if (whose.length) team = `Late on the team: ${whose.join(", ")}`;
+      const whose = [...per.entries()].sort((a, b) => b[1] - a[1]).slice(0, missed.length ? 2 : 3).map(([k, n]) => `${nameOfPerson(more.nameOf?.(k)) || "Someone"} ${n}`);
+      if (whose.length) team = `Late: ${whose.join(", ")}`;
     }
-    const first = timed[0] ? `${clock(timed[0].start)} ${timed[0].title}${where(timed[0].jobId)}` : "";
+    const first = timed[0] ? `${clock(timed[0].start)} ${bare(timed[0].title, jobName(timed[0].jobId))}` : "";
     const how = [today ? `${today} for today` : "", late ? `${late} late` : ""].filter(Boolean).join(", ");
-    if (how || first || missed.length || team)
-      out.push({ title: how ? `Good morning. ${how}` : "Good morning", body: [...missed, first ? `First: ${first}` : "", team].filter(Boolean).join(". ") || "It’s all on your Today", tag: `am:${person}:${now.day}`, open: { t: "today" } });
+    const says = [...missed, team, missed.length && team ? "" : first].filter(Boolean).slice(0, 2);
+    if (how || says.length)
+      out.push({ title: how || `${says[0]}${missed.includes(says[0]) ? " today" : ""}`, body: under(...(how ? says : says.slice(1))), tag: `am:${person}:${now.day}`, open: { t: "today" } });
   }
   /* (Dec 23, Jacob, about Yakov: "did you do this already?") whoever is out at the jobs, 5:30 PM on a work day: what's still
      open from today, once */
   if (workDay && !more.quiet && role0 === "site" && now.min >= DAY_END && now.min < DAY_END + 120) {
     const left = tasks.filter(({ data: t, saved }) => mine(t) && t.owner === person && !t.step && !t.goOver && minOf(t.at) == null && dueDay(t.due, saved) === now.day).map((x) => x.data);
     if (left.length) {
-      const first = `${left[0].title}${where(left[0].jobId)}`;
-      out.push({ title: left.length === 1 ? "Did you do it?" : "Did you do these?", body: left.length === 1 ? first : `${left.length} from today · ${first} · and ${left.length - 1} more`, tag: `eod:${person}:${now.day}`, open: { t: "today" } });
+      const first = todo(left[0]);
+      out.push({ title: left.length === 1 ? "Did you do it?" : `${left.length} left from today`, body: left.length === 1 ? under(first, at(first, left[0].jobId)) : `${first} and ${left.length - 1} more`, tag: `eod:${person}:${now.day}`, open: { t: "today" } });
     }
   }
   return out;
@@ -340,7 +352,7 @@ export function crewDue(person: string, now: { day: string; min: number }, ctx: 
   const open = ctx.jobs.filter((j) => j && j.stage === "installation" && !j.hold && j.kind !== "repair");
   if (!open.length || open.every((j) => j.onSite?.day === day || j.crewPlan?.day === day)) return null;
   const whose = day === addDays(now.day, 1) ? "tomorrow’s" : `${DAY_NAME[dow(day)]}’s`;
-  return { title: `Due now · ${clock(at)}`, body: `Send ${whose} crew list · ${open.length} ${open.length === 1 ? "project" : "projects"}`, tag: `c:${person}:${day}`, open: { t: "crewreport", day, seen: `crew:${day}` } };
+  return { title: `Send ${whose} crew list`, body: some(open.length, "project"), tag: `c:${person}:${day}`, open: { t: "crewreport", day, seen: `crew:${day}` } };
 }
 /* ---------------- the crew list again, first thing that morning, by itself ---------------- */
 const CREW_MAIL_AT = 7 * 60;
@@ -464,8 +476,8 @@ export function dailyDueFor(person: string, now: { day: string; min: number }, c
   if (!left.length) return null;
   const one = left.length === 1 ? ctx.jobs[left[0]] : undefined;
   return {
-    title: `Due now · ${clock(DAILY_AT)}`,
-    body: one ? `Send today’s daily update · ${one.name || "the job"}` : `Send today’s daily updates · ${left.length} projects`,
+    title: one ? "Send the daily update" : "Send the daily updates",
+    body: one ? place(one.name) : some(left.length, "project"),
     tag: `du:${person}:${now.day}`,
     open: one ? { t: "daily", jobId: left[0], seen: `daily:${now.day}` } : { t: "dailies", who: person, jobs: left, seen: `daily:${now.day}` },
   };
@@ -480,8 +492,8 @@ export function crewMissed(person: string, now: { day: string; min: number }, ct
   const by = r.autoWho?.["crew-morning"] || ctx.people.find((k) => ctx.roleOf(k) === "site");
   const live = Object.values(ctx.jobs).filter((j) => j && j.stage === "installation" && !j.hold && j.kind !== "repair");
   if (!by || !live.length || live.every((j) => j.onSite?.day === now.day || j.crewPlan?.day === now.day)) return [];
-  if (person === by) return ["Send today’s crew list"];
-  return ["owner", "pm"].includes(ctx.roleOf(person) || "") ? [`${ctx.nameOf?.(by) || "The site manager"} didn’t send today’s crew list`] : [];
+  if (person === by) return ["Send the crew list"];
+  return ["owner", "pm"].includes(ctx.roleOf(person) || "") ? ["No crew list"] : [];
 }
 
 /** the company's settings: the old whole copy, then each setting saved on its own on top (as the app reads them) */

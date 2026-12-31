@@ -120,13 +120,16 @@ self.addEventListener('push', (e) => {
     let open = d.open || null
     let lines = null
     /* (Dec 8) yesterday's are gone once today's come (the app clears them too, when it opens) — and more of one kind the
-       same day (two crews' daily updates) are one notification, a line each: "2 daily updates" */
+       same day (two crews' daily updates) are one notification, a line each: "2 daily updates". (Dec 30) An iPhone doesn't
+       say when one came, so it's kept with it; and it can't put a new one in an old one's place, so there each is its own,
+       with only what's new in it */
     try {
       const shown = await self.registration.getNotifications()
       const today = new Date().toDateString()
-      shown.forEach((n) => { if (n.timestamp && new Date(n.timestamp).toDateString() !== today) n.close() })
-      if (d.group) {
-        const same = shown.filter((n) => n.data && n.data.group === d.group && n.timestamp && new Date(n.timestamp).toDateString() === today)
+      const dayOf = (n) => { const at = (n.data && n.data.at) || n.timestamp; return at ? new Date(at).toDateString() : '' }
+      shown.forEach((n) => { if (dayOf(n) && dayOf(n) !== today) n.close() })
+      if (d.group && !webkit) {
+        const same = shown.filter((n) => n.data && n.data.group === d.group && dayOf(n) === today)
         const before = same.flatMap((n) => n.data.lines || [])
         lines = [...before, d.line || [title, body].filter(Boolean).join(' · ')]
         if (before.length) {
@@ -150,7 +153,7 @@ self.addEventListener('push', (e) => {
       badge: '/icons/icon-192.png',
       requireInteraction: true,
       timestamp: Date.now(),
-      data: { open, group: d.group || null, lines },
+      data: { open, group: d.group || null, lines, at: Date.now() },
     })
   })())
 })

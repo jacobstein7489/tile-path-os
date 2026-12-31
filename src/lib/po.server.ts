@@ -5,9 +5,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { hisLines, renderPO, renderNoPO, withChanges, NO_REASONS, type PoPage } from "./popage";
 import { cash, sumOf } from "./poline";
+import { firstName } from "./pushwords";
 import { senderOf, tellOffice } from "./tellus.server";
+import { PEOPLE } from "@/tileos/data/model";
 
 const db = () => supabaseAdmin as any;
+const known = (key?: string) => (PEOPLE as Record<string, { short?: string } | undefined>)[key || ""]?.short;
 const secret = () => process.env["LIST_LINK_SECRET"] || process.env["SUPABASE_SERVICE_ROLE_KEY"] || "";
 const OK = /^[\w-]{1,40}$/;
 const sign = (id: string, crew: string, key: string) => createHmac("sha256", key).update(`tileos-po:${id}|${crew}`).digest("base64url").slice(0, 24);
@@ -36,7 +39,7 @@ export function poView(p: any, job: any, rooms: any, prep: any, who: any): PoPag
   const answer = p.status === "Accepted" ? { ok: true, day: day(a?.at) || p.date } : p.status === "Rejected" ? { ok: false, reason: p.reason, day: p.date } : a ? { ok: !!a.ok, reason: a.reason, day: day(a.at) } : undefined;
   const address = String(job?.address || "");
   return {
-    name: String(who?.first || String(who?.name || "").split(" ")[0] || "there"), id: String(p.id), rev, job: String(job?.name || "Your job"),
+    name: firstName(who, known(p.crew)) || "there", id: String(p.id), rev, job: String(job?.name || "Your job"),
     address: address && !/to confirm/i.test(address) ? address : undefined, start: day(prep?.targetISO), lines, answer,
     rooms: (Array.isArray(rooms) ? rooms : []).map((r: any) => ({ name: [r.floor, r.name].filter(Boolean).join(" · "), what: (r.surfaces || []).map((x: any) => `${x.name}${x.sf ? ` ${Number(x.sf).toLocaleString("en-US")} SF` : ""}`).join(", ") })).filter((r) => r.name && r.what),
     total: lines.reduce((n, l) => n + l.amount, 0),
@@ -84,8 +87,8 @@ export async function poAnswer(token: string, f: { answer?: string; rev?: string
     if (error) throw new Error(error.message);
     /* (Dec 30, 19:23) whoever sent it to him hears it now: it waited till someone opened Tile OS */
     const [job, who] = await Promise.all([one("jobs", x.p.jobId), one("team", x.crew)]).catch(() => [null, null]);
-    const he = String(who?.first || x.crew).replace(/^./, (c) => c.toUpperCase()), yes = f.answer === "yes";
-    await tellOffice(db(), { id: `ipo-${x.id}-${rev}-${yes ? "yes" : "no"}-${Date.parse(at)}`, jobId: x.p.jobId, job: String(job?.name || "a job"), head: yes ? `${he} accepted his PO` : `${he} can’t take the job`, more: reason, by: x.crew, to: senderOf(x.p.log, (k) => k !== x.crew && k !== "system"), open: { t: "ipo", id: x.id }, total: cash(sumOf(withChanges(x.p))), sub: "His pay" }).catch((e) => console.error("po answer: the office", e));
+    const he = firstName(who, known(x.crew) || x.crew), yes = f.answer === "yes";
+    await tellOffice(db(), { id: `ipo-${x.id}-${rev}-${yes ? "yes" : "no"}-${Date.parse(at)}`, jobId: x.p.jobId, job: String(job?.name || "a job"), head: yes ? `${he} accepted his PO` : `${he} can’t take the job`, more: reason === "No reason given" ? undefined : reason, full: reason, by: x.crew, to: senderOf(x.p.log, (k) => k !== x.crew && k !== "system"), open: { t: "ipo", id: x.id }, total: cash(sumOf(withChanges(x.p))), sub: "His pay" }).catch((e) => console.error("po answer: the office", e));
     return back();
   } catch (e) {
     console.error("po answer failed", e);

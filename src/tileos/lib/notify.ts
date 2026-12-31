@@ -144,7 +144,7 @@ export async function clearOld() {
     const reg = await navigator.serviceWorker.getRegistration()
     if (!reg?.getNotifications) return
     const today = new Date().toDateString()
-    ;(await reg.getNotifications()).forEach((n) => { const at = (n as Notification & { timestamp?: number }).timestamp; if (at && new Date(at).toDateString() !== today) n.close() })
+    ;(await reg.getNotifications()).forEach((n) => { const at = (n.data as { at?: number } | null)?.at || (n as Notification & { timestamp?: number }).timestamp; if (at && new Date(at).toDateString() !== today) n.close() })
   } catch { /* nothing to clear */ }
 }
 

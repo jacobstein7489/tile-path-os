@@ -55,7 +55,7 @@ export const pushTest = createServerFn({ method: "POST" })
       const { sendTo, lastTick } = await import("./remind.server");
       const { data, error } = await (context.supabase as any).from("tileos_push").select("endpoint, p256dh, auth, user_id, person, tz").eq("user_id", context.userId);
       if (error) return { ok: false, why: why(error) };
-      const sent = await sendTo(data || [], { title: "Notifications are on", body: "Things due for you will show here, even with the app closed.", tag: "test:" + Date.now() });
+      const sent = await sendTo(data || [], { title: "Notifications are on", body: "This is a test", tag: "test:" + Date.now() });
       const tick = await lastTick().catch(() => null);
       return { ok: true, sent, ticking: !!tick && Date.now() - Date.parse(tick) < 5 * 60e3 };
     } catch (e) {

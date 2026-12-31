@@ -3,6 +3,7 @@
  * opened already, and nothing for what went to the contractor (that's there to see, it isn't asking anyone). More than one from the
  * same job at once: the last of them. No database here (remind.server reads, this decides; tested on its own) */
 import type { PushMessage } from "./remind.server";
+import { person as nameOfPerson, place } from "./pushwords";
 
 export type ChatRow = { id: string; data: { jobId?: string; who?: string; text?: string; at?: string; to?: unknown[]; deleted?: boolean; media?: { kind?: string }[]; file?: { name?: string } } };
 export type ChatFacts = {
@@ -41,7 +42,7 @@ export function chatDue(person: string, f: ChatFacts): PushMessage[] {
     if (!was || Date.parse(was.data.at || "") < Date.parse(r.data.at || "")) last.set(job, r);
   }
   return [...last].map(([jobId, r]) => {
-    const line = `${f.nameOf(String(r.data.who || "")) || "Someone"}: ${chatWords(r.data)}`;
-    return { title: f.job(jobId)?.name || "A job", body: line, tag: `chat:${r.id}:${person}`, open: { t: "chat", jobId }, group: `chat:${jobId}`, line };
+    const line = `${nameOfPerson(f.nameOf(String(r.data.who || ""))) || "Someone"}: ${chatWords(r.data)}`;
+    return { title: place(f.job(jobId)?.name) || "A job", body: line, tag: `chat:${r.id}:${person}`, open: { t: "chat", jobId }, group: `chat:${jobId}`, line };
   });
 }

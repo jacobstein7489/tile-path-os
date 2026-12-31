@@ -9,7 +9,9 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { renderCheck } from "./checkpage";
 import { renderAsk, renderNoPO, withChanges, NO_REASONS } from "./popage";
-import { briefOf, briefWords, cash, changesOf, diffOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
+import { briefOf, briefWords, cash, changesOf, changeWords, diffOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
+import { firstName } from "./pushwords";
+import { PEOPLE } from "@/tileos/data/model";
 import { briefMail, sizeOf } from "./mailkit";
 import { companyMail, mails, senderOf, tellOffice, type Told } from "./tellus.server";
 
@@ -61,7 +63,7 @@ async function real(): Promise<Io> {
       /* how a PO goes out (picked when one is sent): WhatsApp, email, or both. Never neither */
       const { data: w } = await db.from(T).select("data").eq("collection", "rules").eq("id", "k:poWay").maybeSingle();
       const way = w?.data || {}, noWa = !!way.noWa && !way.noMail, noMail = !!way.noMail && !way.noWa;
-      const first = String(who?.first || "there"), site = String(job?.address || job?.name || "the job"), name = String(job?.name || "your job"), rev = Number(p.rev) || 1;
+      const first = firstName(who, known(p.crew)) || "there", site = String(job?.address || job?.name || "the job"), name = String(job?.name || "your job"), rev = Number(p.rev) || 1;
       const link = token ? `${SITE}/p/${token}` : "";
       const say = `here is ${rev > 1 ? `revision ${rev} of your PO` : "your PO"} for ${name} (${p.id}). Open it to see the work and your pay, and tap Accept, or tell us why not`;
       if (noWa) { /* by email only */ }
@@ -89,8 +91,9 @@ const page = (body: string, status = 200) => new Response(body, { status, header
 const day = (x?: string | Date) => { const d = x instanceof Date ? x : new Date(x && x.length === 10 ? x + "T12:00:00Z" : x || ""); return isNaN(d.getTime()) ? undefined : new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }).format(d); };
 const siteAt = (job: any) => { const a = String(job?.address || ""); return a && !/to confirm/i.test(a) ? a : undefined; };
 const roomsAt = (rooms: any) => (Array.isArray(rooms) ? rooms : []).map((r: any) => ({ name: [r.floor, r.name].filter(Boolean).join(" · "), what: (r.surfaces || []).map((x: any) => `${x.name}${x.sf ? ` ${Number(x.sf).toLocaleString("en-US")} SF` : ""}`).join(", ") })).filter((r: any) => r.name && r.what);
-const firstOf = (who: any, key?: string) => String(who?.first || key || "the installer");
-const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+/* (Dec 30) his name, written like one: "leo" went out on David's page and in the notifications */
+const known = (key?: string) => (PEOPLE as Record<string, { short?: string } | undefined>)[key || ""]?.short;
+const firstOf = (who: any, key?: string) => firstName(who, known(key) || key) || "the installer";
 const get = (io: Io, c: string, id: string) => io.read(c, id).then((r) => r?.data ?? null);
 
 export async function openedPage(token: string, q: { changed?: boolean; failed?: boolean; /** (Dec 29) not a chat app looking at the link */ person?: boolean } = {}, given?: Io): Promise<Response> {
@@ -114,7 +117,7 @@ export async function openedPage(token: string, q: { changed?: boolean; failed?:
     if (!a || !me) return page(renderNoPO("This isn’t open anymore. Ask the office."), 404);
     const [job, rooms, prep, who] = await Promise.all([get(io, "jobs", a.jobId), get(io, "rooms", a.jobId), get(io, "prep", a.jobId), get(io, "team", x.crew)]);
     return page(renderAsk({
-      name: firstOf(who, "there"), job: String(job?.name || "A job"), address: siteAt(job), start: day(prep?.targetISO), lines: me.lines || [], rooms: roomsAt(rooms),
+      name: firstName(who, known(x.crew)) || "there", job: String(job?.name || "A job"), address: siteAt(job), start: day(prep?.targetISO), lines: me.lines || [], rooms: roomsAt(rooms),
       answer: me.answer ? { say: me.answer.say, day: day(me.answer.at), total: sumOf(me.answer.lines || []), reason: me.answer.reason } : undefined,
       over: a.given ? (a.given === x.crew ? "his" : "taken") : undefined,
     }, q));
@@ -174,8 +177,8 @@ async function checked(io: Io, id: string, f: Form): Promise<Said> {
       }
     }
     /* (Dec 30, 19:23, Jacob: "why didn't I get a notification if he sent it back to me?") whoever sent it to him hears it now */
-    const did = short ? `He changed: ${short}` : "", more = [send || !note ? "" : `“${note}”`, did].filter(Boolean).join(" ") || (send ? "No changes" : undefined);
-    await io.tell({ id: `poc-${id}-${now.getTime()}`, jobId: p.jobId, job: name, head: send ? `${c.who} sent ${to} ${again ? "the change to his PO" : "his PO"}` : `${c.who} sent back ${to}’s PO`, more, by: c.key, to: senderOf(p.log, (k) => k !== c.key && k !== p.crew && k !== "system"), open: { t: "ipo", id }, total: cash(sumOf(next)), sub: [`${to}’s pay`, sizeOf(next)].filter(Boolean).join(" · ") }).catch(() => undefined);
+    const did = short ? `He changed: ${short}` : "", said = send || !note ? "" : `“${note}”`, full = [said, did].filter(Boolean).join(" ") || (send ? "No changes" : undefined), more = said || changeWords(diff, had) || undefined;
+    await io.tell({ id: `poc-${id}-${now.getTime()}`, jobId: p.jobId, job: name, head: send ? `${c.who} sent ${to} his ${again ? "revised " : ""}PO` : `${c.who} sent back ${to}’s PO`, more, full, by: c.key, to: senderOf(p.log, (k) => k !== c.key && k !== p.crew && k !== "system"), open: { t: "ipo", id }, total: cash(sumOf(next)), sub: [`${to}’s pay`, sizeOf(next)].filter(Boolean).join(" · ") }).catch(() => undefined);
     return "ok";
   }
   return "failed";
@@ -198,10 +201,11 @@ async function asked(io: Io, id: string, crew: string, f: Form): Promise<Said> {
     const answer = { say, at: now.toISOString(), ...(reason ? { reason } : {}), ...(say === "price" ? { lines: own } : {}), ...(note && say !== "no" ? { note } : {}) };
     if (!(await io.write("asks", id, { ...a, list: a.list.map((l: any, k: number) => (k === i ? { ...l, answer } : l)) }, r.updated_at))) continue;
     const [job, who] = await Promise.all([get(io, "jobs", a.jobId), get(io, "team", crew)]);
-    const name = String(job?.name || "the job"), he = cap(firstOf(who, crew));
+    const name = String(job?.name || "the job"), he = firstOf(who, crew);
     const head = say === "yes" ? `${he} can do it for ${cash(sumOf(lines))}` : say === "price" ? `${he} wants ${cash(sumOf(own!))}` : `${he} can’t do it`;
-    const more = [reason || note, say === "price" ? `Yours was ${cash(sumOf(lines))}` : say === "yes" ? "Nobody has the job until you give it" : ""].filter(Boolean).join(". ") || undefined;
-    await io.tell({ id: `ask-${id}-${crew}-${now.getTime()}`, jobId: a.jobId, job: name, head, more, by: crew, to: a.by, open: { t: "book", jobId: a.jobId, ...(a.ests ? { ests: a.ests } : {}) }, total: cash(sumOf(own || lines)), sub: say === "price" ? "His price" : "Your price" }).catch(() => undefined);
+    const yours = say === "price" ? `Yours was ${cash(sumOf(lines))}` : "", more = [reason === "No reason given" ? "" : reason || note, yours].filter(Boolean).join(". ") || undefined;
+    const full = [reason || note, yours || (say === "yes" ? "Nobody has the job until you give it" : "")].filter(Boolean).join(". ") || undefined;
+    await io.tell({ id: `ask-${id}-${crew}-${now.getTime()}`, jobId: a.jobId, job: name, head, more, full, by: crew, to: a.by, open: { t: "book", jobId: a.jobId, ...(a.ests ? { ests: a.ests } : {}) }, total: cash(sumOf(own || lines)), sub: say === "price" ? "His price" : "Your price" }).catch(() => undefined);
     return "ok";
   }
   return "failed";
