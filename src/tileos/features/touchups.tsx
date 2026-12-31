@@ -264,7 +264,7 @@ export function TouchupLine({ p, win, same: same0 }: { p: PunchItem; /** in a wi
     <Menu align="end" width={270} trigger={<button aria-label={`More for ${p.text}`} className={cn('inline-flex h-8 w-8 items-center justify-center rounded-lg text-faint transition hover:bg-wash-2 hover:text-ink', cls)} data-touchup-more><MoreHorizontal className="h-4 w-4" /></button>}>
       {!done && <MenuItem icon={<Camera className="h-4 w-4" />} onSelect={() => pick.current?.click()} data-touchup-photo>Add a photo or video</MenuItem>}
       {!done && <MenuItem icon={<Hourglass className="h-4 w-4" />} onSelect={() => setWaitOpen(true)} data-touchup-hold>{waiting ? 'Change what it’s waiting on' : 'Put it on hold'}</MenuItem>}
-      {open && !own && (same0?.who || same0?.day) && <MenuItem icon={<UserRound className="h-4 w-4" />} onSelect={() => setOwn(true)} data-touchup-own>Who and when</MenuItem>}
+      {open && !own && (same0?.who || !day) && <MenuItem icon={<UserRound className="h-4 w-4" />} onSelect={() => setOwn(true)} data-touchup-own>Who and when</MenuItem>}
       {waiting && <MenuItem icon={<Check className="h-4 w-4" />} onSelect={() => set({ note: undefined }, 'Not on hold any more')}>Not on hold any more</MenuItem>}
       {p.status !== 'open' && <MenuItem icon={<RotateCcw className="h-4 w-4" />} onSelect={() => setPunch(p.id, 'open')} data-touchup-reopen>Not done after all</MenuItem>}
       {canEdit && (
@@ -298,9 +298,9 @@ export function TouchupLine({ p, win, same: same0 }: { p: PunchItem; /** in a wi
     const whoName = p.owner ? (p.owner === me ? 'You' : PEOPLE[p.owner]?.short || '') : 'Not decided yet'
     const named = <>{p.owner ? <Avatar who={p.owner} size={20} /> : <span className="inline-flex h-5 w-5 shrink-0 rounded-full border border-dashed border-[#bdb6aa]" aria-hidden />}<span className="min-w-0 truncate">{whoName}</span></>
     const whoBtn = open
-      ? <WhoMenu pick={whoPick} trigger={<button type="button" className="inline-flex min-h-7 min-w-0 items-center gap-1.5 rounded-full pl-1 pr-2 transition hover:bg-wash-2" aria-label={`Who does it · ${p.text}`} title={whoName} data-touchup-who-pick>{named}</button>} />
-      : <span className="inline-flex min-h-7 min-w-0 items-center gap-1.5 pl-1 pr-2">{named}</span>
-    const sayWho = !done && !same?.who, sayWhen = !done && !(same?.day && !toCheck) && (!!day || open)
+      ? <WhoMenu pick={whoPick} trigger={<button type="button" className="inline-flex min-h-7 min-w-0 items-center gap-1.5 rounded-full px-1 transition hover:bg-wash-2" aria-label={`Who does it · ${p.text}`} title={whoName} data-touchup-who-pick>{named}</button>} />
+      : <span className="inline-flex min-h-7 min-w-0 items-center gap-1.5 px-1">{named}</span>
+    const sayWho = !done && !same?.who, sayWhen = !done && !(same?.day && !toCheck) && (!!day || (open && own))
     return (
       <div ref={line} data-touchup={p.id} data-touchup-status={p.status} data-touchup-owner={p.owner || 'none'} data-touchup-win className={cn(WIN_LIST_ROW, dropCls)} {...drop.props}>
         {/* (Dec 31) who and when are under the words at every size, his name written: a circle alone didn't say who */}

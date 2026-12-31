@@ -186,7 +186,7 @@ export function todoRows(s: Store, job: Job): { rows: LeftRow[]; lead: LeftRow[]
  * who, book the visit, check them). The rest is under To do. Only one of the two: no band says so twice. What's done folds away at the end */
 type Line = {
   key: string; what: string; cap: string; room?: string; media: FileRec[]
-  who?: PersonKey; /** nobody does it yet */ noOne?: boolean; when?: string; late?: boolean; /** fixed, to be checked */ check?: boolean
+  who?: PersonKey; /** nobody does it yet */ noOne?: boolean; when?: string; late?: boolean; /** fixed, to be checked */ check?: boolean; /** it waits on something */ hold?: boolean
   problem?: boolean; quiet?: boolean; bold?: boolean; done?: boolean; win?: Win; open: () => void; /** a picture dropped on it goes on it */ punch?: PunchItem
   marks?: Record<string, string>
 }
@@ -202,7 +202,7 @@ export function WhatsLeft({ job }: { job: Job }) {
   const tn = touchNext(s, job), touchRow = rows.find((r) => r.key === 'touchups')
   const touch: Line[] = !touchRow ? [] : s.punch.filter((p) => p.jobId === job.id && p.status !== 'verified').sort((a, b) => Number(a.status === 'verify') - Number(b.status === 'verify')).map((p) => {
     const due = punchDue(p), where = p.where && p.where !== 'To place' ? p.where : ''
-    return { key: p.id, what: where ? `${p.text}, ${where}` : p.text, cap: p.text, room: where || undefined, media: mediaOf(s, p.media), who: p.owner as PersonKey | undefined, noOne: !p.owner, when: due?.text || (tn?.step === 'fix' ? tn.when : ''), late: due?.late, check: p.status === 'verify', quiet: /^waiting/i.test(p.note || ''), open: touchRow.open, punch: p, marks: { 'data-left-touchup': p.id } }
+    return { key: p.id, what: where ? `${p.text}, ${where}` : p.text, cap: p.text, room: where || undefined, media: mediaOf(s, p.media), who: p.owner as PersonKey | undefined, noOne: !p.owner, when: due?.text || (tn?.step === 'fix' ? tn.when : ''), late: due?.late, check: p.status === 'verify', hold: /^waiting/i.test(p.note || ''), quiet: /^waiting/i.test(p.note || ''), open: touchRow.open, punch: p, marks: { 'data-left-touchup': p.id } }
   })
   const todo: Line[] = rows.filter((r) => r !== touchRow).map((r) => {
     const t = s.tasks.find((x) => x.id === r.key)
@@ -299,8 +299,8 @@ function JobLine({ r, pics, on, onPick }: { r: Line; /** one of the lines has a 
   const box = React.useRef<HTMLDivElement>(null), here = useHere(r.win, true), go = () => { if (here.press) { here.press(box.current); return } onPick?.(); r.open() }
   const drop = useDrop((f) => { if (r.punch) void addMedia(r.punch, f) }, { off: !r.punch || ['client', 'accounting', 'crew'].includes(s.role) })
   if (here.open) return <div className="border-t border-line-2 px-1" {...r.marks} data-left-open><HereWin w={r.win!} inJob /></div>
-  const when = r.check ? 'To check' : (r.when || '').replace(/^Was due /, ''), late = r.late && !r.done
-  const whenCls = r.check ? 'font-medium text-brand-700' : late ? 'font-medium text-bad-600' : 'text-muted'
+  const when = r.check ? 'To check' : r.hold ? 'On hold' : (r.when || '').replace(/^Was due /, ''), late = r.late && !r.done
+  const whenCls = r.check ? 'font-medium text-brand-700' : r.hold ? 'font-medium text-warn-700' : late ? 'font-medium text-bad-600' : 'text-muted'
   const name = r.who && PEOPLE[r.who] ? (r.who === meOf(s.role) ? 'You' : PEOPLE[r.who].short) : ''
   return (
     <div ref={box} role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go() }} {...(r.punch ? drop.props : {})}
