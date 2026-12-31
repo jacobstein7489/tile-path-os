@@ -10,6 +10,8 @@ async function open(b, size = 'desk', o = {}) {
   const phone = size === 'phone'
   /* o.context: the same phone, the app opened again */
   const c = o.context || await b.newContext({ viewport: SIZES[size], deviceScaleFactor: o.scale || (phone ? 2 : 1), isMobile: phone, hasTouch: phone })
+  /* (Dec 31) his daily updates are one closed line till it's tapped: open for the checks that work in them (o.fresh: as it comes) */
+  if (!o.context && !o.fresh) await c.addInitScript(() => { try { if (localStorage.getItem('tileos-updates-shown') == null) localStorage.setItem('tileos-updates-shown', '1') } catch { /* */ } })
   const p = await c.newPage()
   p.errs = []
   p.on('pageerror', (e) => p.errs.push('uncaught: ' + String(e.stack || e).slice(0, 500)))
