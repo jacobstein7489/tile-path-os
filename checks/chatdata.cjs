@@ -23,7 +23,7 @@ module.exports = async (p, o = {}) => {
     const line = (n, min, jobId, wa) => ({ id: 'wa.t' + n, ...(jobId ? { jobId } : {}), text: (wa.echo ? 'Yanky: ' : '') + (wa.body || ''), when: 'Just now', kind: 'field', unread: !!wa.fresh, wa: { from: '+17325550177', to: wa.echo ? '' : '+17325550100', us: '+17325550100', name: wa.echo ? undefined : 'Sam Ortiz', type: 'text', at: at(min), done: true, ...wa } })
     s.commit((x) => {
       /* (Dec 30) by hand is the way it is (hand.cjs): this is another number, connected on purpose */
-      if (!o.hand) x.rules.waSoft = true
+      if (!o.hand) { x.rules.waSoft = true; x.rules.waForms = true }
       const sam = { id: 'k1', name: 'Sam Ortiz', role: 'Project manager', phone: '(732) 555-0177', email: 'sam@example.com' }
       for (const id of ['harbor', 'cedar']) { x.jobs[id].contacts = [sam]; x.jobs[id].client = 'Maple Ridge Homes'; x.jobs[id].site = 'yakov' }
       x.jobs.harbor.crew = 'philip'; x.jobs.harbor.pm = 'ys'; x.jobs.harbor.clientId = x.jobs.harbor.clientId || Object.keys(x.clients)[0]

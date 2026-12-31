@@ -30,7 +30,11 @@ const words = (x) => { const w = x.whatsapp_message; return w.type === 'text' ? 
 const run = async () => { const at = out.length, r = await T.waTeamNow(); return [r.sent, out.slice(at).map((x) => [x.to.replace('+1', ''), words(x)])] }
 /* (Dec 30, 20:51) WhatsApp goes by hand (lib/wahand): nobody gets it there, whoever was switched on before. Then another number, connected on purpose */
 rule({ yakov: true }); say('msg0', 'ys', 'Are you there?'); is('by hand: switched on before or not, nothing goes', await run(), [0, []]); F.rows.splice(F.rows.findIndex((r) => r.collection === 'chat' && r.id === 'msg0'), 1); rule({})
-F.put('rules', 'k:waSoft', true); await (await load('lib/telnyx.server.ts')).goesByHand(true)
+/* (Dec 31) connected to answer, and nothing Meta has to approve (the way it is): he wrote today, he gets it; more than a day ago, his phone rings instead */
+F.put('rules', 'k:waSoft', true)
+rule({ yakov: true }); say('msg0b', 'ys', 'Are you there?'); is('nothing to approve: more than a day since he wrote, nothing goes and nothing waits', [(await (await load('lib/wateam.server.ts', 'first')).waTeamNow()).sent, out.length, F.get('waQueue', YAKOV) ?? null], [0, 0, null])
+F.rows.splice(F.rows.findIndex((r) => r.collection === 'chat' && r.id === 'msg0b'), 1); for (let i = F.rows.length - 1; i >= 0; i--) if (F.rows[i].table === 'tileos_push_sent') F.rows.splice(i, 1); rule({})
+F.put('rules', 'k:waForms', true)
 
 say('msg1', 'ys', 'The tile is in. Can you start tomorrow?', 6); is('nobody switched on: nothing goes', await run(), [0, []])
 rule({ yakov: true, dg: true }); hi('wa.y0', YAKOV, 'Good morning', 90)

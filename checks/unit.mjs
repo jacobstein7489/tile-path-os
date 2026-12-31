@@ -365,13 +365,18 @@ is('all of it is there and the app never heard: that counts', await up({ set: ()
   /* (Dec 30, 20:51) WhatsApp goes by hand, the way it is: whoever asks, nothing goes to Telnyx or Meta, and it isn't even asked */
   {
     const W = await load('lib/telnyx.server.ts', 'hand'), C0 = await load('lib/chat.server.ts', 'hand'), HAND = 'WhatsApp goes from your own phone', asked = []; const chatFetch = globalThis.fetch; globalThis.fetch = async (u) => { asked.push(String(u)); throw new Error('never') }
-    is('by hand: nothing the server has sends anything', [await W.sendWhatsApp('7325550177', 'Hi'), await W.askWhatsApp('7325550177', 'Which?', [{ id: 'a', title: 'A' }]), await W.sendForm('7325550177', 'po', ['Sam', 'x']), await W.submitForms(), await W.connectTelnyx('https://x'), await W.formsNow(), await W.numberNow()], [...Array(6).fill({ ok: false, why: HAND }), null])
+    is('by hand: nothing the server has sends anything', [await W.sendWhatsApp('7325550177', 'Hi'), await W.askWhatsApp('7325550177', 'Which?', [{ id: 'a', title: 'A' }]), await W.sendForm('7325550177', 'po', ['Sam', 'x']), await W.submitForms(), await W.formsNow()], Array(5).fill({ ok: false, why: HAND }))
     const g0 = await C0.chatOut(D('msg0')), Q = await load('lib/whatsapp.server.ts', 'hand'); is('by hand: a job’s message, from an app still open from before: his own phone', [g0.got['7325550177'], line('msg0')], [{ ok: false, own: true, why: HAND }, undefined])
     is('by hand: a PO David approved: someone in the office sends it', await Q.officeWrites({ phone: '7325550142', first: 'Philip', project: 'x', text: 'x', form: 'po', page: 'x' }), { ok: false, hand: true, why: HAND })
     put('waQueue', '7325550177', { id: '7325550177', items: [{ id: 'wa.q.1', text: 'old' }] }); is('by hand: what waited for his answer from before stays where it is', [await Q.sendQueued('7325550177'), rows.filter((r) => r.collection === 'waQueue').length], [0, 1]); rows.splice(rows.findIndex((r) => r.collection === 'waQueue'), 1)
     is('by hand: Telnyx and Meta were never asked for anything', asked, []); globalThis.fetch = chatFetch
     /* another number, connected on purpose */
     put('rules', 'k:waSoft', true); is('switched on by the admin: it sends again', await W.goesByHand(true), false)
+    /* (Dec 31, 8:08, Jacob: "Everything was working fine till you told me to send for approval") answering: yes. What Meta has to approve: never asked, never used */
+    { const FIRST = 'The first message goes from your own WhatsApp', w = []; globalThis.fetch = async (u, o = {}) => { w.push(`${o.method || 'GET'} ${String(u).replace(/^.*\/v2/, '')}`); throw new Error('never') }
+      is('nothing goes to Meta for approval, whoever asks', [await W.submitForms(), await W.formsNow(), await W.sendForm('7325550177', 'po', ['Sam', 'x'], undefined, undefined, 'x')], [...Array(3).fill({ ok: false, why: FIRST })]); is('…and Telnyx isn’t even asked', w, [])
+      is('a PO to someone who didn’t write today: someone in the office sends it', await (await load('lib/whatsapp.server.ts', 'first')).officeWrites({ phone: '7325550142', first: 'Philip', project: 'x', text: 'x', form: 'po', page: 'x' }), { ok: false, hand: true, why: FIRST }); globalThis.fetch = chatFetch }
+    put('rules', 'k:waForms', true); await W.goesByHand(true)
   }
   const g1 = await C.chatOut(D('msg1')); is('chat: sent with the job and his name', [g1.got['7325550177'], out[0].whatsapp_message.text.body, out[0].to], [{ ok: true }, '*4 Sample Rd · Yakov*\nIt’s the west wall', '+17325550177'])
   is('chat: its line: the words alone, the job, whose, which message', [line('msg1').wa.body, line('msg1').jobId, line('msg1').wa.by, line('msg1').wa.msg, line('msg1').wa.sid], ['It’s the west wall', 'j1', 'yakov', 'msg1', 'sid-chat-1'])
