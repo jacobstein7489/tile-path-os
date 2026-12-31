@@ -7,7 +7,7 @@ const V = (s) => `${s}:visible`
     const phone = size === 'phone'
     const p = await open(b, size); await seedQb(p)
     const sum = () => p.evaluate(() => document.querySelector('[data-ipo-total]')?.childNodes[0].textContent)
-    const cash = (n) => '$' + n.toLocaleString('en-US')
+    const cash = (n) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })
     const rates = () => st(p, (s) => s.rules.crewRates.philip)
     const close = async () => { await p.evaluate(() => { document.querySelectorAll('[data-center-pop] button').length && [...document.querySelectorAll('[data-center-pop] button')].pop().click(); window.__store.getState().closeAll() }); await p.waitForTimeout(250) }
     const wide = () => p.evaluate(() => { const m = document.querySelector('[data-po-table]'); let bad = ''; m && m.querySelectorAll('*').forEach((e) => { if (e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' && !/^(INPUT|TEXTAREA)$/.test(e.tagName)) bad = e.className }); return document.documentElement.scrollWidth <= innerWidth && !bad })
@@ -26,7 +26,7 @@ const V = (s) => `${s}:visible`
     await p.fill('[data-po-missing-rate]', '90'); await p.keyboard.press('Enter'); await p.waitForTimeout(250)
     is(`${size}: typed once, on every line of it`, await sum(), cash(t0 + 7 * 90)); is(`${size}: and it’s his price`, (await rates())['q-niche'], 90)
     is(`${size}: the box is gone`, await p.locator('[data-po-missing]').count(), 0)
-    await p.click('[data-rate-undo]'); await p.waitForTimeout(200); is(`${size}: undone: no price again`, [(await rates())['q-niche'] ?? null, await sum()], [null, cash(t0)])
+    is(`${size}: it says so`, await p.textContent('[data-rate-saved]'), 'Saved. Philip gets $90 for Niche Install from now on.Undo'); await p.click('[data-rate-undo]'); await p.waitForTimeout(200); is(`${size}: undone: no price again`, [(await rates())['q-niche'] ?? null, await sum()], [null, cash(t0)])
     await p.fill('[data-po-missing-rate]', '90'); await p.keyboard.press('Enter'); await p.waitForTimeout(200); await p.click('[data-rate-close]')
     const t1 = t0 + 630
     /* the estimate beside it adds up */
@@ -34,17 +34,17 @@ const V = (s) => `${s}:visible`
     /* a rate he has a price for: asked */
     const row1 = p.locator('[data-po-line]').first()
     await row1.locator('[data-po-rate]').fill('7'); await row1.locator('[data-po-rate]').press('Enter'); await row1.locator('[data-po-rate]').blur(); await p.waitForTimeout(250)
-    is(`${size}: this line alone`, await sum(), cash(t1 + 27)); is(`${size}: it asks before it’s his price`, [await p.locator('[data-rate-kept]').getAttribute('data-rate-kept'), (await rates())['q-floor']], ['ask', 6])
+    is(`${size}: this line alone`, await sum(), cash(t1 + 27)); is(`${size}: one room paid another way: it asks before it’s his price`, [await p.locator('[data-rate-kept]').getAttribute('data-rate-kept'), (await rates())['q-floor']], ['ask', 6])
     await p.click('[data-rate-once]'); await p.waitForTimeout(150); is(`${size}: only this PO`, [(await rates())['q-floor'], await sum()], [6, cash(t1 + 27)])
     await row1.locator('[data-po-rate]').fill('6'); await row1.locator('[data-po-rate]').blur(); await p.waitForTimeout(200); is(`${size}: back to his price: nothing to ask`, [await p.locator('[data-rate-kept]').count(), await sum()], [0, cash(t1)])
     /* many at once: all floors to $5.50 (not the shower's) */
     await p.click('[data-po-bulk-open]'); await p.waitForTimeout(150); await p.fill('[data-bulk-value]', '5.5'); await p.waitForTimeout(200)
-    const floors = [27, 126, 43, 40, 48, 42, 80, 63, 396, 48, 120, 35], t2 = t1 + floors.reduce((n, f) => n + Math.round(f * 5.5) - f * 6, 0)
-    is(`${size}: seen before it’s kept`, [await p.textContent('[data-bulk-after]'), await sum(), await p.locator('[data-po-hot]').count(), await p.textContent('[data-bulk-apply]')], [cash(t2), cash(t2), floors.length, `Change ${floors.length} lines`])
+    const floors = [27, 126, 43, 40, 48, 42, 80, 63, 396, 48, 120, 35], t2 = t1 + floors.reduce((n, f) => n + f * 5.5 - f * 6, 0)
+    is(`${size}: seen before it’s kept`, [await p.textContent('[data-bulk-after]'), await sum(), await p.locator('[data-po-hot]').count(), await p.textContent('[data-bulk-apply]')], [cash(t2), cash(t2) + '.00', floors.length, `Change ${floors.length} lines`])
     is(`${size}: a number being tried isn’t kept`, await st(p, (s) => Object.keys(s.jobs.harbor.qb.work || {}).length), 0)
     is(`${size}: it can’t be sent half way`, await p.locator('[data-book-send]').isDisabled(), true)
-    await p.click('[data-bulk-apply]'); await p.waitForTimeout(250); is(`${size}: kept`, await sum(), cash(t2)); is(`${size}: his price is asked, not taken`, [await p.locator('[data-rate-ask]').count(), (await rates())['q-floor']], [1, 6])
-    await p.click('[data-rate-undo]'); await p.waitForTimeout(200); is(`${size}: undone`, await sum(), cash(t1))
+    await p.click('[data-bulk-apply]'); await p.waitForTimeout(250); is(`${size}: kept, every one with its cents`, await sum(), cash(t2) + '.00'); is(`${size}: all of his floors: it’s his price, and it says so`, [await p.locator('[data-rate-ask]').count(), (await p.textContent('[data-rate-saved]')).replace(/Only.*/, ''), (await rates())['q-floor']], [0, 'Saved. Philip gets $5.50 for Floor Tile Install from now on.', 5.5])
+    await p.click('[data-rate-undo]'); await p.waitForTimeout(200); is(`${size}: undone: the lines and his price`, [await sum(), (await rates())['q-floor']], [cash(t1), 6])
     /* a tenth of the walls' square feet off */
     await p.click('[data-po-bulk-open]'); await p.waitForTimeout(100)
     await p.click('[data-bulk-what] button'); await p.waitForTimeout(150); await p.click('[role=option]:has-text("All wall tile")'); await p.waitForTimeout(100)
@@ -86,8 +86,8 @@ const V = (s) => `${s}:visible`
     is(`${size}: sent`, await st(p, (s) => { const x = s.ipos.find((y) => y.jobId === 'harbor'); return [x.status, !!x.check, s.prep.harbor.installer] }), ['Sent', false, 'philip'])
     /* out: changed, as the next revision */
     await close(); await openWin(p, { t: 'ipo', id }); await p.click('[data-ipo-more]'); await p.waitForTimeout(150); await p.click('[data-ipo-change]'); await p.waitForTimeout(200)
-    await p.click('[data-po-bulk-open]'); await p.waitForTimeout(100); await p.fill('[data-bulk-value]', '5'); await p.waitForTimeout(150); await p.click('[data-bulk-apply]'); await p.waitForTimeout(200); await p.click('[data-rate-save]'); await p.waitForTimeout(150)
-    is(`${size}: yes: his price from now on`, (await rates())['q-floor'], 5)
+    await p.click('[data-po-bulk-open]'); await p.waitForTimeout(100); await p.fill('[data-bulk-value]', '5'); await p.waitForTimeout(150); await p.click('[data-bulk-apply]'); await p.waitForTimeout(200)
+    is(`${size}: his price from now on`, (await rates())['q-floor'], 5)
     await p.click('[data-ipo-send-change]'); await p.waitForTimeout(300); is(`${size}: what he gets is shown first`, await p.locator('[data-send-po=him]:visible').count(), 1)
     await p.fill('[data-sendpo-way=wa]:visible input', '7325550142').catch(() => 0); await p.click('[data-sendpo-go]'); await p.waitForTimeout(400)
     is(`${size}: the next revision`, await st(p, (s) => { const x = s.ipos.find((y) => y.jobId === 'harbor'); return [x.status, x.rev, x.lines.filter((l) => l.itemId === 'q-floor').every((l) => l.rate === 5)] }), ['Sent', 2, true])

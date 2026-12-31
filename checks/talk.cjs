@@ -34,8 +34,8 @@ const V = (s) => `${s}:visible`
     is(T('tapped: all of it is picked, and it still says the same'), await r1.evaluate((x) => [x.value, x.selectionStart, x.selectionEnd]), ['$6', 0, 2])
     await p.keyboard.type('7.'); is(T('half typed: it stays as typed, and nothing else moves'), [await r1.inputValue(), await a1.inputValue(), await sum()], ['7.', '$162', t1])
     await p.keyboard.type('25'); is(T('the rest'), await r1.inputValue(), '7.25')
-    if (!phone) { await p.keyboard.press('Tab'); await p.waitForTimeout(150); is(T('Tab: on to his pay, all of it picked'), await a1.evaluate((x) => [document.activeElement === x, x.value, x.selectionStart, x.selectionEnd]), [true, '$196', 0, 4]) } else { await p.keyboard.press('Enter'); await p.waitForTimeout(150) }
-    is(T('it’s written out once he’s out of it'), [await r1.inputValue(), await a1.inputValue()], ['$7.25', '$196'])
+    if (!phone) { await p.keyboard.press('Tab'); await p.waitForTimeout(150); is(T('Tab: on to his pay, all of it picked'), await a1.evaluate((x) => [document.activeElement === x, x.value, x.selectionStart, x.selectionEnd]), [true, '$195.75', 0, 7]) } else { await p.keyboard.press('Enter'); await p.waitForTimeout(150) }
+    is(T('it’s written out once he’s out of it'), [await r1.inputValue(), await a1.inputValue()], ['$7.25', '$195.75'])
     await r1.click(); await p.keyboard.type('9'); await p.keyboard.press('Escape'); await p.waitForTimeout(150)
     is(T('Escape puts it back, and the window stays'), [await r1.inputValue(), await p.locator('[data-po-table]').count()], ['$7.25', 1])
     await r1.click(); await p.keyboard.type('x6'); await p.keyboard.press('Enter'); await p.waitForTimeout(200); is(T('a letter isn’t put in'), [await r1.inputValue(), await sum()], ['$6', t1])
@@ -61,12 +61,12 @@ const V = (s) => `${s}:visible`
     await tell('all the floors at four dollars', { do: [{ op: 'rate', of: 'floors', to: 4 }] })
     const floors = [27, 126, 43, 40, 48, 42, 80, 63, 396, 48, 120, 35], less = floors.reduce((n, f) => n + f * 2, 0)
     is(T('done, on every floor'), [await sum(), await did(), await p.locator('[data-po-line=q-floor] [data-po-rate]').evaluateAll((l) => l.map((x) => x.value).filter((x) => x !== '$4').length)], [cash(n0 - less), `All floors at $4. ${cash(less)} less.`, 0])
-    is(T('it asks if that’s his price now'), await p.textContent('[data-rate-ask]'), 'Is $4 for Floor Tile Install Philip’s new price? It was $6.')
+    is(T('all his floors: it’s his price now, and it says so'), [await p.textContent('[data-rate-saved]'), (await rates())['q-floor']], ['Saved. Philip gets $4 for Floor Tile Install from now on.Only this PO', 4])
     is(T('the box is empty again'), await p.inputValue('[data-talk-text]'), '')
     await shot(p, `talk-${size}-3`)
     const said1 = await p.evaluate(() => window.__said[0])
     is(T('it was given the lines, in codes, and never thinks for long'), [/A1 Powder bathroom #1/.test(said1[0]), /\[floor\]: 27 SF x \$6 = \$162/.test(said1[0]), /Metal Edge Install: 32 LF, no pay/.test(said1[0]), /X1\. Saddle Install/.test(said1[0]), /"""all the floors at four dollars"""/.test(said1[0]), said1[1]], [true, true, true, true, true, { walk: true }])
-    await p.click('[data-rate-undo]'); await p.waitForTimeout(200); is(T('Undo: as it was'), await sum(), cash(n0))
+    await p.click('[data-rate-undo]'); await p.waitForTimeout(200); is(T('Undo: as it was, his price too'), [await sum(), (await rates())['q-floor']], [cash(n0), 6])
     /* two things, then "undo" said */
     await tell('take off the laundry room and make the walls seven fifty', { do: [{ op: 'off', in: ['A7'] }, { op: 'rate', of: 'walls', to: 7.5 }], ask: '', say: '' })
     is(T('two things at once'), [await did(), await p.locator('[data-po-area]').count()], (x) => /^Laundry room is off, all walls at \$7\.50\. \$\d+ less\.$/.test(x[0]) && x[1] === 13)
