@@ -54,8 +54,9 @@ export async function tellOffice(db: any, m: Told): Promise<void> {
     }
   });
   await tried("the email", async () => {
-    const who = team.find((x) => x.key === m.to && x.role !== "crew" && x.email) || team.find((x) => x.role === "owner" && x.email), to = mails([who?.email]);
-    if (!to.length || who.key === m.by) return;
+    /* never to whoever did it: he knows */
+    const others = team.filter((x) => x.email && x.key !== m.by), who = others.find((x) => x.key === m.to && x.role !== "crew") || others.find((x) => x.role === "owner") || others.find((x) => x.role === "pm"), to = mails([who?.email]);
+    if (!to.length) return;
     const link = `${SITE}/?open=${encodeURIComponent(JSON.stringify(m.open))}#/today`;
     const r = await companyMail(db, to, `${m.head} · ${m.job}`, (from, look) => briefMail({ first: String(who.first || "there"), say: [`${m.head}.`, m.more].filter(Boolean).join("\n\n"), job: m.job, total: m.total || "", sub: m.sub, link, button: "Open it in Tile OS", from, look, sign: "Tile OS" }), true);
     if (r !== true) console.error("an answer: the email", r);
