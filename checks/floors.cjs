@@ -44,7 +44,7 @@ const NAME = { desk: 'computer', phone: 'phone' }
     await p.evaluate(() => { const l = [...document.querySelectorAll('[data-po-line]')].filter((x) => !x.querySelector('[data-po-work]')?.value); l[0]?.querySelector('[data-po-off]')?.click() }); await p.waitForTimeout(200)
     /* what David sees */
     await p.click('[data-book-check]:visible'); await p.waitForTimeout(1200)
-    const page = () => p.evaluate(() => { const d = document.querySelector('[data-sendpo-page]')?.contentDocument; return d ? { floors: [...d.querySelectorAll('.fl')].map((h) => [h.children[0].innerText, h.children[1].innerText]), how: [...d.querySelectorAll('[data-how] option')].map((o) => o.innerText), wide: d.documentElement.scrollWidth <= d.documentElement.clientWidth + 1 } : null })
+    const page = () => p.evaluate(() => { const d = document.querySelector('[data-sendpo-page]')?.contentDocument; return d ? { floors: [...d.querySelectorAll('.fl, .pw .f')].map((h) => [h.children[0].innerText, h.children[1].innerText]), how: [...d.querySelectorAll('[data-how] option')].map((o) => o.innerText), wide: d.documentElement.scrollWidth <= d.documentElement.clientWidth + 1 } : null })
     const his = await page()
     is(`${w}: David’s page, floor by floor`, his?.floors.map((x) => x[0]), ['1st floor', '2nd floor', 'Basement'])
     is(`${w}: by a percent there too`, his?.how, ['Set the rate to $', 'Lower the pay by %', 'Raise the pay by %', 'Lower the square feet by %']); is(`${w}: it fits`, his?.wide)

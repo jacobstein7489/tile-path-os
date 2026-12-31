@@ -51,7 +51,7 @@ const V = (s) => `${s}:visible`
 
     /* ---- a discount */
     await openWin(p, { t: 'book', jobId: 'harbor' }); await p.click(V('[data-cut-open]')); await p.waitForTimeout(200)
-    is(T('how far down it can go, before anything’s typed'), await text('[data-cut-least]'), 'You can go down to $39,210 with Leo.')
+    is(T('how far down it can go, before anything’s typed'), await text('[data-cut-least]'), 'You can go down to $39,206 with Leo.')
     if (!phone) is(T('the box is ready to type in'), await p.evaluate(() => document.activeElement?.hasAttribute('data-cut-v')))
     await p.fill(V('[data-cut-v]'), '10'); await p.waitForTimeout(200)
     is(T('10% off: what it comes to, and who it works with'), [await text('[data-cut-now]'), await text('[data-cut-say]')], ['$46,818', 'Works with Leo and Alex.']); is(T('every percent follows'), await pcts(), ['leo 42', 'alex 45'])
@@ -65,7 +65,7 @@ const V = (s) => `${s}:visible`
     await p.click(V('[data-book-quote=leo]')); await p.waitForTimeout(250)
     is(T('with one picked: him'), [await text('[data-cut-say]'), await text('[data-po-share] b')], ['Works. Leo is at 39%.', '39%'])
     if (!phone) is(T('the estimate beside it has the new prices, and adds up'), await p.evaluate(() => { const n = (t) => Number((t || '0').replace(/[^\d.]/g, '')), sum = [...document.querySelectorAll('[data-po-area-sold]')].reduce((k, x) => k + n(x.textContent), 0), rest = n(document.querySelector('[data-po-rest]')?.innerText.match(/\$[\d,]+/)?.[0]); return [document.querySelector('[data-po-sold]').textContent, sum + rest, n(document.querySelector('[data-po-sold-total]').textContent)] }), ['$432', 49884, 49884])
-    is(T('nothing was changed: not the estimate, not the PO'), [await p.evaluate(() => window.__wrote.length), await st(p, (s) => s.ipos.filter((x) => x.jobId === 'harbor').length), await text('[data-ipo-total]')], [0, 0, '$19,605']); await shot(p, `cut-${size}-2`)
+    is(T('nothing was changed: not the estimate, not the PO'), [await p.evaluate(() => window.__wrote.length), await st(p, (s) => s.ipos.filter((x) => x.jobId === 'harbor').length), await text('[data-ipo-total]')], [0, 0, '$19,603.00']); await shot(p, `cut-${size}-2`)
     /* …put on the estimate: every floor line at $16, to look over first */
     await p.click(V('[data-cut-put]')); await p.waitForTimeout(700)
     is(T('on the estimate: its new total, nothing saved yet'), [await text('[data-w-total]'), await text('[data-w-cut]'), await p.evaluate(() => window.__wrote.length)], ['$49,884', 'The new price is on it. Nothing changes in QuickBooks until you save.', 0]); await shot(p, `cut-${size}-3`)

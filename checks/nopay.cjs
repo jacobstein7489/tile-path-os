@@ -26,7 +26,7 @@ const { start, open, seedQb, openWin, st, is, done, shot } = require('./lib.cjs'
     is(T('Send to Philip works'), await p.locator('[data-book-send]').isDisabled(), false)
     await shot(p, `nopay-${size}-1`)
     await p.click('[data-book-send]'); await p.waitForTimeout(700); await shot(p, `nopay-${size}-2`)
-    const f = p.frameLocator('iframe'); is(T('his page: Included'), await f.locator('.l b.inc').count().catch(() => -1), (n) => n === 6)
+    const f = p.frameLocator('iframe'); is(T('his page: Included'), await f.locator('b.inc').count().catch(() => -1), (n) => n === 6)
     await p.fill('[data-sendpo-way=wa]:visible input', '7325550142'); await p.waitForTimeout(150); await p.click('[data-sendpo-go]:visible'); await p.waitForTimeout(500)
     const po = await st(p, (s) => { const x = s.ipos.find((y) => y.id === 'PO-1055'); return [x.status, x.lines.filter((l) => l.itemId === 'q-edge').every((l) => l.free === true && l.amount === 0), x.lines.some((l) => !l.amount && !l.free)] })
     is(T('it’s his, the metals with it, with no pay'), po, ['Sent', true, false])
