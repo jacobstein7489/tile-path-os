@@ -44,7 +44,8 @@ const phoneShown = (p?: string) => { const d = ten(p); return d.length === 10 ? 
 export function toRead(r: Row, now: number): boolean {
   const wa = r.data?.wa;
   if (!wa || wa.echo || wa.done || wa.pick || wa.waiting || now - at(r) > 24 * HOUR) return false;
-  if (wa.claimed) return now - Date.parse(wa.claimed) > (wa.claimBy === "server" ? CUT : SCREEN);
+  /* (a turn that was cut off counts as a try: over again further and further apart, never every few minutes all day) */
+  if (wa.claimed) return (wa.todoTries || 0) <= AGAIN.length && now - Date.parse(wa.claimed) > (wa.claimBy === "server" ? Math.max(CUT, AGAIN[(wa.todoTries || 1) - 1]) : SCREEN);
   return !wa.todoTries || (wa.todoTries <= AGAIN.length && now - Date.parse(wa.todoAt) >= AGAIN[wa.todoTries - 1]);
 }
 /** what the office wrote, on the phone or from here: maybe an answer to something that's on a list */
@@ -76,7 +77,7 @@ async function oneTalk(io: TodoIo, c: { phone: string; all: Row[]; fresh: Row[];
   const put = async (id: string, first: Row | null, change: (wa: any, data: any) => any | null) => { for (let n = 0; n < 4; n++) { const cur = n || !first ? await io.notice(id) : first; if (!cur?.data?.wa) return null; const data = change(cur.data.wa, cur.data); if (!data) return null; if (await io.save(cur as any, data)) return data; } return null; };
   /* 1. taken: another turn (or a screen) at the same moment gets none of them */
   const mine: { id: string; data: any; files: WaFile[] }[] = [];
-  for (const r of c.fresh) { const data = await put(r.id, r, (wa, d) => (toRead({ id: r.id, data: d, updated_at: r.updated_at }, now) ? { ...d, wa: { ...wa, claimed: iso, claimBy: "server" } } : null)); if (data) mine.push({ id: r.id, data, files: [] }); }
+  for (const r of c.fresh) { const data = await put(r.id, r, (wa, d) => (toRead({ id: r.id, data: d, updated_at: r.updated_at }, now) ? { ...d, wa: { ...wa, claimed: iso, claimBy: "server", ...(wa.claimed ? { todoTries: (Number(wa.todoTries) || 0) + 1, todoAt: iso } : {}) } } : null)); if (data) mine.push({ id: r.id, data, files: [] }); }
   const free = (tried: boolean) => Promise.all(mine.map((m) => put(m.id, null, (wa, d) => { const { claimed: _c, claimBy: _b, ...rest } = wa; return { ...d, wa: { ...rest, ...(m.data.wa.heard ? { heard: m.data.wa.heard } : {}), ...(tried ? { todoTries: (Number(wa.todoTries) || 0) + 1, todoAt: iso } : {}) } }; })));
   if (c.fresh.length && !mine.length && !c.ours.length) return;
   /* 2. a voice note, and what's said in a video, in words */
@@ -87,7 +88,7 @@ async function oneTalk(io: TodoIo, c: { phone: string; all: Row[]; fresh: Row[];
     if (!f) { if (!said(wa) && age < SOUND) { await free(false); out.left++; return; } continue; }
     if (!filesOf(wa).some((x) => x.i === i)) m.files.push(f);
     const bytes = (f.size || 0) < BIG ? await io.get(f.path).catch(() => null) : null;
-    if (bytes && bytes.length < BIG) { const t = (await io.hear(bytes, f.type).catch(() => "")).trim(); if (t) wa.heard = t.slice(0, 4000); }
+    if (bytes && bytes.length < BIG) { const t = (await io.hear(bytes, f.type).catch(() => "")).trim(); if (t) { wa.heard = t.slice(0, 4000); /* kept right away: a turn cut off after this doesn't listen again */ await put(m.id, null, (w, d) => ({ ...d, wa: { ...w, heard: wa.heard } })); } }
   }
   /* 3. who it is, and which job */
   const D: WaData = { jobs: Object.fromEntries(pick("jobs").map((r) => [r.id, { ...r.data, id: r.id }])), clients: Object.fromEntries(pick("clients").map((r) => [r.id, r.data])), team: pick("team").map((r) => ({ ...r.data, key: r.data?.key || r.id })), crewDays: Object.fromEntries(pick("crewDays").map((r) => [r.id, r.data])) };

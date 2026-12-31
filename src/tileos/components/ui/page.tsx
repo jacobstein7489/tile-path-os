@@ -558,7 +558,7 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
               data-tall={tall || undefined}
               className={cn(
                 /* a computer: a tile of its own — with many (seven), the icon small in the corner so every name shows */
-                'group relative flex h-[3.5rem] flex-1 basis-0 items-center gap-2.5 overflow-hidden border-0 px-3 text-left transition-colors duration-150 disabled:cursor-default', items.length >= 7 ? 'min-w-[6.5rem]' : 'min-w-[9.375rem]',
+                'group relative flex h-[3.5rem] flex-1 basis-0 items-center gap-2.5 overflow-hidden border-0 px-3 text-left transition-colors duration-150 disabled:cursor-default', items.length >= 8 ? 'min-w-[5.5rem]' : items.length >= 7 ? 'min-w-[6.5rem]' : 'min-w-[9.375rem]',
                 /* (Dec 23) a tablet with many: a long name goes on to a second line — never cut with "…" */
                 'sm:max-lg:h-auto sm:max-lg:min-h-[3.5rem] sm:max-lg:py-2 sm:max-lg:[&_[data-bubble-text]>span]:whitespace-normal sm:max-lg:[&_[data-bubble-text]>span]:[overflow:visible] sm:max-lg:[&_[data-bubble-text]>span]:pr-4',
                 b.gapBefore && i > 0 && !wrap && 'sm:ml-[0.1875rem]',
