@@ -31,7 +31,25 @@ export function whoByPhone(s: ReturnType<typeof S>, phone?: string, said?: strin
 }
 /** (Dec 23) taken by another screen: this one leaves it alone (that one writes what it made) */
 const others = new Set<string>()
-const pending = (n: Notice) => !!n.wa && !n.wa.done && !n.wa.echo && !others.has(n.id)
+/* (Dec 31, 8:03, Jacob: "People forget, instead the system should do things on their own") the server makes them, whether or not anyone has Tile
+   OS open (lib/watodo.server): every minute, and asked from here the moment one comes. A phone put away in the middle can't lose one any more.
+   Only what it didn't get to in six minutes, or when it has no AI to ask, is gone through here, as before */
+const LATE = 6 * 60_000
+let server = true
+const came = (n: Notice) => Date.parse(n.wa?.at || '') || 0
+const theirs = (n: Notice) => server && !!REAL.waTodo && !n.id.startsWith('wa.try') && Date.now() - came(n) < LATE
+const unread = (n: Notice) => !!n.wa && !n.wa.done && !n.wa.echo && !others.has(n.id)
+const pending = (n: Notice) => unread(n) && !theirs(n)
+let asking: ReturnType<typeof setTimeout> | null = null
+/** the server, asked now: once he has stopped writing for a moment (it waits for the same) */
+function askServer(again: () => void) {
+  const l = REAL.cloud && server && REAL.waTodo ? S().notices.filter((n) => unread(n) && theirs(n)) : []
+  if (asking) { clearTimeout(asking); asking = null }
+  if (!l.length) return
+  const last = Math.max(...l.map(came)), wait = last + 26_000 - Date.now()
+  /* asked already, and it's on it: looked at again when it had its time */
+  asking = setTimeout(() => { asking = null; if (wait <= 0) return again(); void REAL.waTodo!().then((r) => { if (r && !r.can) { server = false; again() } }).catch(() => undefined) }, wait > 0 ? wait : Math.max(1000, last + LATE + 2000 - Date.now()))
+}
 let busy = false
 async function goThrough() {
   if (busy || !REAL.cloud || !REAL.admin || !S().notices.some(pending)) return
@@ -81,7 +99,7 @@ export function watchWhatsApp() {
   if (watching) return
   watching = true
   /* gone through, then their photos and videos put in the project they're about (features/wafiles) */
-  const go = () => { t = null; void goThrough().then(settle) }
+  const go = () => { t = null; askServer(go); void goThrough().then(settle) }
   let t: ReturnType<typeof setTimeout> | null = setTimeout(go, 5000)
   useStore.subscribe((st, prev) => { if (st.notices !== prev.notices && !t) t = setTimeout(go, 1500) })
 }

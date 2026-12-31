@@ -47,6 +47,18 @@ export const waMedia = createServerFn({ method: "POST" })
     return keepOne(data.notice, data.n).catch((e) => { console.error("whatsapp file", data.notice, e); return { ok: false as const, why: "Couldn’t get it" }; });
   });
 
+/** (Dec 31, 8:03, Jacob: "the system should do things on their own") a message just came and someone has Tile OS open: its to-dos now, not at the next
+ *  minute (lib/watodo.server, the same turn the server takes by itself). can: false: there's no AI to ask */
+export const waTodo = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<{ ok: boolean; can: boolean; left: number }> => {
+    if (!(await roles(context)).length) return { ok: false, can: true, left: 0 };
+    await (await import("./waplace.server")).waPlaceNow().catch(() => undefined);
+    await (await import("./wasort.server")).waSortNow().catch(() => undefined);
+    const r = await (await import("./watodo.server")).waTodoNow().catch((e) => { console.error("whatsapp: the to-dos", e); return { can: true, left: 1 }; });
+    return { ok: true, can: r.can, left: r.left };
+  });
+
 /** (Dec 23, Jacob's test: one message, three "Bring to 4 Cedar: thinset" — three screens open, each read it) the one
  *  screen that reads a new message: it takes it here first, and only one gets it */
 export const waClaim = createServerFn({ method: "POST" })

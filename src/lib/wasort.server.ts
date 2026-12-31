@@ -39,7 +39,7 @@ async function real(): Promise<SortIo> {
     },
     async hear(audio, type) {
       if (!key) return "";
-      const kind = type.split(";")[0], ext = /mp4|m4a|aac/.test(kind) ? "m4a" : /webm/.test(kind) ? "webm" : /mpeg/.test(kind) ? "mp3" : /wav/.test(kind) ? "wav" : "ogg";
+      const kind = type.split(";")[0], ext = /^video\/.*mp4|quicktime/.test(kind) ? "mp4" : /mp4|m4a|aac/.test(kind) ? "m4a" : /webm/.test(kind) ? "webm" : /mpeg/.test(kind) ? "mp3" : /wav/.test(kind) ? "wav" : "ogg";
       const fd = new FormData();
       fd.append("file", new Blob([audio as BlobPart], { type: kind || "audio/ogg" }), `note.${ext}`);
       fd.append("model", "openai/gpt-4o-mini-transcribe");

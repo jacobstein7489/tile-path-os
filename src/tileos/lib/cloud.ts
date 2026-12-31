@@ -37,7 +37,7 @@ import { listLinkFor } from '@/lib/list'
 import { pagesLive, poLinkFor, poPageLink } from '@/lib/po'
 import { dayLinkFor, visitLinkFor } from '@/lib/visit'
 import { chatLinkFor, chatSendFor } from '@/lib/chat'
-import { waClaim, waConnect, waHow, waMedia, waSend, waSetup, waForms, waSendForm } from '@/lib/whatsapp'
+import { waClaim, waConnect, waHow, waMedia, waSend, waSetup, waForms, waSendForm, waTodo } from '@/lib/whatsapp'
 import { filesNoCap } from '@/lib/storage'
 import { upFile, type KeepUp } from '@/tileos/lib/upparts'
 import { untakenSpot, type Member, type Role } from '@/tileos/data/model'
@@ -652,6 +652,7 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   REAL.waSetup = async () => (await waSetup({ data: { base: PUBLISHED } })) as any
   REAL.waConnect = async () => (await waConnect({ data: { base: PUBLISHED } })) as any
   REAL.waClaim = async (notice) => !!(await waClaim({ data: { notice } }))?.ok
+  REAL.waTodo = async () => (await waTodo()) || null
   REAL.waSend = async (to, text) => (await waSend({ data: { to, text } })) as any
   REAL.waForms = async (submit) => (await waForms({ data: { submit: !!submit } })) as any
   REAL.waSendForm = async (to, form, params, then, page) => (await waSendForm({ data: { to, form, params, then, page } })) as any

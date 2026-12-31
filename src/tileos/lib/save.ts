@@ -80,6 +80,8 @@ export const REAL: {
   waHear?: (audio: string, type: string) => Promise<string>
   /** (Dec 23) a new WhatsApp message taken by this screen — false: another one has it */
   waClaim?: (notice: string) => Promise<boolean>
+  /** (Dec 31) a message just came: the server makes its to-dos now (lib/watodo.server). can: false when it has no AI to ask */
+  waTodo?: () => Promise<{ ok: boolean; can: boolean; left: number } | null>
   /** (Dec 23) a WhatsApp message from the office's number — window: it's been more than a day since they wrote */
   waSend?: (to: string, text: string) => Promise<{ ok: true; id: string; /** (Dec 29) the number it went from */ from?: string } | { ok: false; why: string; window?: boolean }>
   /** (Dec 29) a job's chat message, to the contractor or the installer: each in his own chat, from the office's number. Asked twice, it
