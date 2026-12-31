@@ -7,7 +7,7 @@
 import { bulkGroups, isFloor, isWall } from "@/tileos/features/pobulk";
 import { areaParts, byFloor, underFloor } from "./estheads";
 import { esc } from "./visitpage";
-import { cash as money, stampOf, sumOf, unitOf, type Line } from "./poline";
+import { briefOf, cash as money, stampOf, sumBefore, sumOf, unitOf, type Line } from "./poline";
 import { head, perOf, plain, SCRIPT, shell } from "./popage";
 
 export type CheckPage = {
@@ -18,7 +18,7 @@ export type CheckPage = {
   /** the most of it installers should get (a percent), and whoever else has a PO on the job */
   limit?: number; also?: { sum: number; who: string };
   /** already done: sent on or back, or the office moved on without waiting */
-  said?: { ok: boolean; day?: string; note?: string; changed?: string[] }; gone?: boolean; /** it goes out again: a change to the PO he has */ change?: boolean;
+  said?: { ok: boolean; day?: string; note?: string; changed?: string[]; /** what it came to before he changed it */ before?: number; /** he sent it back, and the installer has it since */ out?: boolean }; gone?: boolean; /** it goes out again: a change to the PO he has */ change?: boolean;
 };
 
 const COLS = "minmax(0,1fr) 92px 84px 96px 78px 32px";
@@ -46,7 +46,7 @@ const CSS = `
   .tb { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 46px; padding: 6px 16px 9px; margin-bottom: 10px; border-radius: 14px; overflow: hidden; background: #2c4a3e; color: #f6f3ec; font-weight: 600; font-variant-numeric: tabular-nums; }
   .tb .t0, .tb .t3 { display: none; } .tb .t1 { order: -1; font-size: 18px; } .tb .t2 { font-size: 15px; font-weight: 400; color: #b3c9bd; } .tb .t2 b { font-size: 17px; color: #f6f3ec; }
   .tb s { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.12); } .tb s i { display: block; height: 100%; background: #a9dcc0; transition: width .3s; } .tb s u { position: absolute; top: 0; width: 3px; height: 100%; background: #243d33; }
-  .bt { display: flex; gap: 10px; } .bt .no { width: auto; flex: none; } .bt .btn { font-size: 16px; }
+  .bt { display: flex; gap: 10px; } .bt .no { width: auto; flex: none; } .bt .btn { font-size: 16px; } .btn small { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; opacity: .8; }
   @media (min-width: 900px) {
     .ck { display: grid; grid-template-columns: 21rem minmax(0, 1fr); align-items: start; }
     .ck .hd { position: sticky; top: 0; height: 100vh; } .ck .in { padding: 30px 28px; } .ck .hd > svg { right: auto; left: -110px; bottom: -80px; height: 330px; }
@@ -82,7 +82,30 @@ l.forEach(function(r){var a=box(r,"qty"),c=box(r,"rate"),p=box(r,"pay"),n=N(a.va
 if(k==="rate"){c.value=T(x);p.value=T(Math.round(n*x))}else if(k==="less"){n=n*off;n=n>=100?Math.round(n):Math.round(n*10)/10;a.value=T(n);p.value=T(Math.round(y?n*y:N(p.value)*off))}else{var z=1+(k==="up"?x:-x)/100;if(y&&n){y=Math.max(0,Math.round(y*z*100)/100);c.value=T(y);p.value=T(Math.round(n*y))}else p.value=T(Math.max(0,Math.round(N(p.value)*z)))}r.classList.add("lit")});
 add();b.hidden=true;v.value="";q("span",did).textContent=l.length+(l.length===1?" line":" lines")+" changed.";did.hidden=false});
 q("button",did).addEventListener("click",function(){(was||[]).forEach(function(z){box(z[0],"qty").value=z[1];box(z[0],"rate").value=z[2];box(z[0],"pay").value=z[3];z[0].classList.remove("lit")});add();did.hidden=true});
+var all0=function(){return all(".e input").filter(function(i){return i.name!=="k"}).map(function(i){return i.value}).join("|")},at0=all0(),mine=function(){var y=all0()!==at0;[].slice.call(document.querySelectorAll("[data-mine]")).forEach(function(x){x.hidden=!y})};f.addEventListener("input",mine);f.addEventListener("adds",mine);f.addEventListener("click",function(){setTimeout(mine,0)});
 document.addEventListener("click",function(e){if(!e.target.closest("[data-back]"))return;var d=document.getElementById("back");d.open=true;d.scrollIntoView({block:"center",behavior:"smooth"});q("textarea",d).focus({preventScroll:true})})})()`;
+
+/* (Dec 30, 18:55, Jacob opened the link after David had answered: "why does it look like this weird?… It's supposed to go directly to
+ * the person, it's supposed to come back to me. What's the story?") One page for whoever opens it then: who did what, who has it
+ * now, what changed (each kind of change once), and the way on for the office */
+const SAID = `
+  .st { display: flex; gap: 14px; padding: 18px; } .st > i { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 40px; background: #ebe5da; color: #44413a; } .st.ok > i { background: #2c4a3e; color: #f7f4ed; } .st svg { width: 21px; height: 21px; }
+  .st h2 { font-size: 19px; line-height: 1.3; letter-spacing: -.01em; } .st p { margin-top: 3px; color: #6f6a60; } .st q { display: block; quotes: none; margin-top: 10px; padding-left: 12px; border-left: 3px solid #b9cfc3; }
+  .next { padding: 0 18px 18px; } .next .btn { text-decoration: none; } .next p { margin-top: 10px; font-size: 15px; color: #6f6a60; text-align: center; }
+  .cg h2, .wk { padding: 15px 18px 13px; border-bottom: 1px solid #e6e0d6; font-size: 17px; font-weight: 600; } .wk { padding: 0; margin: 26px 4px 10px; border: 0; }
+  .cg div { display: flex; align-items: baseline; gap: 14px; padding: 12px 18px; border-top: 1px solid #efeae2; } .cg h2 + div { border-top: 0; } .cg div > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .cg small { display: block; font-size: 14px; color: #6f6a60; }
+  .cg b { white-space: nowrap; font-variant-numeric: tabular-nums; } .cg b i { font-style: normal; font-weight: 400; color: #8d877c; } .cg b.wrap { white-space: normal; text-align: right; font-weight: 500; } .cg .sm { background: #faf8f4; font-weight: 600; }`;
+const DONE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.500 12.500 4.200 4.200 9-9.400"/></svg>`, BACK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6 4 11l5 5"/><path d="M4.500 11H14a6 6 0 0 1 6 6v1.500"/></svg>`;
+/** it's answered: by him, or the office went on without waiting */
+function answered(p: CheckPage, share: string): string {
+  const total = sumOf(p.lines), to = esc(p.to), from = esc(p.from), he = esc(p.name), x = p.said, list = briefOf(x?.changed, p.lines), before = x?.before ?? (list.length ? sumBefore(x?.changed, p.lines) : undefined);
+  const day = x?.day ? `${esc(x.day)}. ` : "", waits = !!x && !x.ok && !x.out;
+  const top = !x ? [DONE, `The office sent it to ${to} already.`, "There’s nothing to do here."] : x.ok ? [DONE, `${he} approved it.`, `${day}${to} has it now.`] : [BACK, `${he} sent it back to ${from}.`, `${day}${x.out ? `${from} sent it to ${to} since.` : `${to} doesn’t have it yet.`}`];
+  return shell({
+    title: `${p.to}’s PO · ${p.job}`, cls: "dn", css: SAID, head: head(p, `${p.to}’s pay · ${p.id}`, total, { shareHtml: share }),
+    body: `<section class="card"><div class="st${waits ? "" : " ok"}"><i>${top[0]}</i><div><h2>${top[1]}</h2><p>${top[2]}</p>${x?.note ? `<q>${esc(x.note)}</q>` : ""}</div></div>${waits ? `<div class="next"><a class="btn yes" href="/?open=${encodeURIComponent(JSON.stringify({ t: "ipo", id: p.id }))}#/today">Open it in Tile OS</a><p>${from}, ${list.length ? `${he}’s changes are in it. Send` : "send"} it to ${to} from there.</p></div>` : ""}</section>${list.length ? `<section class="card cg"><h2>What ${he} changed</h2>${list.map((c) => `<div><span>${esc(c.what)}${c.at ? `<small>${esc(c.at)}</small>` : ""}</span><b${c.from ? "" : ` class="wrap"`}>${c.from ? `<i>${esc(c.from)} → </i>` : ""}${esc(c.to)}</b></div>`).join("")}${before && before !== total ? `<div class="sm"><span>${to}’s pay</span><b><i>${money(before)} → </i>${money(total)}</b></div>` : ""}</section>` : ""}${list.length ? `<h2 class="wk">The PO now</h2>` : ""}${plain(p.lines, total)}`,
+  });
+}
 
 const two = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 const cell = (name: string, label: string, v: string, o: { cls?: string; unit?: string; hint?: string } = {}) => `<label class="${o.cls || "m"}"${o.unit ? ` data-u="${esc(o.unit)}"` : ""}>${esc(label)}<input name="${name}" inputmode="decimal" autocomplete="off" value="${esc(v)}" placeholder="${esc(o.hint || " ")}"${name === "pay" ? ` required pattern=".*[1-9].*" title="How much he gets"` : ""}></label>`;
@@ -92,10 +115,7 @@ export function renderCheck(p: CheckPage, o: { changed?: boolean; failed?: boole
   const total = sumOf(p.lines), to = esc(p.to), from = esc(p.from), limit = p.limit || 50, with1 = total + (p.also?.sum || 0), pct = p.sold ? Math.round((with1 / p.sold) * 100) : 0, over = pct > limit;
   const share = p.sold ? `<b data-pct${over ? ` class="ov"` : ""}>${pct}%</b> of the ${money(p.sold)} estimate${p.also ? `, with ${esc(p.also.who)}` : ""}` : "";
   const title = `${p.to}’s PO · ${p.job}`;
-  if (p.said || p.gone) return shell({
-    title, head: head(p, `${p.to}’s pay · ${p.id}`, total, { shareHtml: share }),
-    body: `<div class="said ${p.said?.ok ? "ok" : "nay"}">${p.said ? (p.said.ok ? `Approved. It’s with ${to} now.` : `It’s back with ${from}.`) : `The office sent it to ${to} already.`}${p.said?.day ? `<p>${p.said.ok ? "You approved it" : "You sent it back"} on ${esc(p.said.day)}.</p>` : ""}${p.said?.note ? `<p>${esc(p.said.note)}</p>` : ""}${p.said?.changed?.length ? `<ul>${p.said.changed.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>` : ""}</div>${plain(p.lines, total)}`,
-  });
+  if (p.said || p.gone) return answered(p, share);
   /* the kinds of work, for many at once: the same groups as the office's */
   const groups = bulkGroups(p.lines), code = new Map(groups.filter((g) => g.what.startsWith("item:")).map((g, i) => [g.what.slice(5), `i${i}`]));
   const kindOf = (l: Line) => ["all", isFloor(l) ? "floors" : "", isWall(l) ? "walls" : "", code.get(l.itemId || l.item.trim().toLowerCase()) || ""].filter(Boolean).join(" ");
@@ -116,15 +136,15 @@ export function renderCheck(p: CheckPage, o: { changed?: boolean; failed?: boole
   }).join("")}</div>`).join("");
   return shell({
     title, cls: "ck", css: CSS, sub: `${money(total)}. Open it to approve it or change it.`, head: head(p, `${p.to}’s pay · ${p.id}`, total, { live: true, shareHtml: share }),
-    body: `${o.changed ? `<div class="said new">The office changed it while you had it open. Here it is now.</div>` : ""}${o.failed ? `<div class="said new">It didn’t go through. Please try again.</div>` : ""}<p class="hi">Hi ${esc(p.name)}, ${p.change ? `${to} has this PO already. This is a change to it, for you to approve.` : `this one is for you to approve. Then it goes to ${to} by itself.`}${few ? " Tap any number to change it." : `<span class="slim"> Tap an area to open it, and any number to change it.</span><span class="wide"> Tap any number to change it.</span>`}</p>
+    body: `${o.changed ? `<div class="said new">The office changed it while you had it open. Here it is now.</div>` : ""}${o.failed ? `<div class="said new">It didn’t go through. Please try again.</div>` : ""}<p class="hi">Hi ${esc(p.name)}, ${p.change ? `${to} has this PO already. This is a change to it, for you to approve.` : `this one is for you to approve. Then it goes right to ${to}.`}${few ? " Tap any number to change it." : `<span class="slim"> Tap an area to open it, and any number to change it.</span><span class="wide"> Tap any number to change it.</span>`}</p>
   <form method="post" id="f" data-edit data-main data-sold="${p.sold || 0}" data-limit="${limit}" data-also="${p.also?.sum || 0}"><button disabled hidden></button><input type="hidden" name="v" value="${stampOf(p.lines)}">
   <div class="tl"><span>${areas.length} ${areas.length === 1 ? "area" : "areas"}</span>${areas.length > 1 ? `<button type="button" data-all>Open all</button>` : ""}<button type="button" class="bb" data-bulk>Bulk edit</button></div>
   <section class="bk" hidden><h2>Bulk edit<button type="button" data-shut aria-label="Close">×</button></h2><div class="bg"><select data-what aria-label="What to change">${groups.map((g) => `<option value="${g.what.startsWith("item:") ? code.get(g.what.slice(5)) : g.what}"${g.what === "floors" ? " selected" : ""}>${g.under ? "\u00a0\u00a0\u00a0\u00a0" : ""}${esc(g.label)} (${g.lines})</option>`).join("")}</select><select data-how aria-label="How"><option value="rate">Set the rate to $</option><option value="down">Lower the pay by %</option><option value="up">Raise the pay by %</option><option value="less">Lower the square feet by %</option></select><input class="v" data-val inputmode="decimal" autocomplete="off" placeholder="0" aria-label="How much"></div><button type="button" class="btn yes" data-go disabled>Change them</button></section>
   <div class="did" hidden><span></span><button type="button">Undo</button></div>
   <div class="ch"><span>Work</span><span>Qty</span><span>Rate</span><span>Pay</span><span>${p.est ? "Estimate" : ""}</span><span></span></div>
   ${work}<div class="new">${BLANK}</div><button class="add" type="button" data-add>+ Add a line</button>
-  <details class="x1" id="back"><summary>Send it back to ${from}</summary><section class="card pad"><h2>What should he change?</h2><textarea name="note" maxlength="500" aria-label="A note for ${from}" placeholder="A few words"></textarea><button class="btn no" name="do" value="back" formnovalidate>Send it back</button></section></details>
+  <details class="x1" id="back"><summary>Send it back to ${from}</summary><section class="card pad"><h2>${from} gets it back. ${to} doesn’t get it yet.</h2><textarea name="note" maxlength="500" aria-label="A note for ${from}" placeholder="A few words for ${from}"></textarea><button class="btn no" name="do" value="back" formnovalidate><span>Send it back<small>to ${from}<span data-mine hidden>, with your changes</span></small></span></button></section></details>
   </form><script>${SCRIPT}</script><script>${MORE}</script>`,
-    bar: `<div class="tb"><span class="t2"><span class="t0" style="font-weight:600;font-size:17px;color:#f6f3ec">Total</span>${p.sold ? `<b data-pct${over ? ` class="ov"` : ""}>${pct}%</b> of ${money(p.sold)}` : ""}</span><span class="t1" data-total>${money(total)}</span><span class="t3">${p.sold ? money(p.sold) : ""}</span>${p.sold ? `<s><i data-ratio${over ? ` class="ov"` : ""} style="width:${Math.min(100, pct)}%"></i><u style="left:${limit}%"></u></s>` : ""}</div><div class="bt"><button type="button" class="btn no" data-back>Send it back</button><button class="btn yes" form="f" name="do" value="send">Approve and send<span class="wide">&nbsp;to ${to}</span></button></div>`,
+    bar: `<div class="tb"><span class="t2"><span class="t0" style="font-weight:600;font-size:17px;color:#f6f3ec">Total</span>${p.sold ? `<b data-pct${over ? ` class="ov"` : ""}>${pct}%</b> of ${money(p.sold)}` : ""}</span><span class="t1" data-total>${money(total)}</span><span class="t3">${p.sold ? money(p.sold) : ""}</span>${p.sold ? `<s><i data-ratio${over ? ` class="ov"` : ""} style="width:${Math.min(100, pct)}%"></i><u style="left:${limit}%"></u></s>` : ""}</div><div class="bt"><button type="button" class="btn no" data-back>Back to ${from}</button><button class="btn yes" form="f" name="do" value="send"><span>Approve and send<small>to ${to}<span data-mine hidden>, with your changes</span></small></span></button></div>`,
   });
 }

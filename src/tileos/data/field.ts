@@ -195,8 +195,8 @@ export interface IPOCheck {
   lines?: IPOLine[]; ests?: string[]
   /** sent on (true) or back (false); none yet: he has it */
   ok?: boolean; said?: string; note?: string
-  /** what he changed, in words */
-  changed?: string[]
+  /** what he changed, in words (each kind of change once: lib/poline briefOf), and what it came to before */
+  changed?: string[]; before?: number
   /** the office's app did the rest (its to-do, the project's history, QuickBooks) */
   done?: boolean
 }

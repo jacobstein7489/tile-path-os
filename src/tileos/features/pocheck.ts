@@ -13,6 +13,7 @@ import { floorsOn, poFromEstimates, sameWork } from './poest'
 import { besideOf, keyed } from './podraft'
 import { qbEstimatesKept } from './qbscope'
 import { sendPage } from './wachat'
+import { briefWords } from '@/lib/poline'
 import { emailWork } from './mailout'
 import { checkGoes } from './pomail'
 import { askOwn } from './ownwa'
@@ -139,7 +140,7 @@ export function takeChecks() {
       p.check.done = true
       if (c.ok && c.ests && p.ests) p.ests = Array.from(new Set([...p.ests, ...c.ests]))
       closeTasks(s, waiting(s, p.id), c.ok ? 'Approved' : 'Sent back')
-      const more = (c.changed || []).join('. ')
+      const more = briefWords(c.changed, p.lines)
       if (c.ok) {
         putOn(s, p)
         closeTasks(s, s.tasks.filter((t) => t.state !== 'done' && t.action?.kind === 'pomore:' + p.jobId).map((t) => t.id), 'On his PO')

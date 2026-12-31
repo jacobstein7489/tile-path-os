@@ -9,7 +9,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { renderCheck } from "./checkpage";
 import { renderAsk, renderNoPO, withChanges, NO_REASONS } from "./popage";
-import { cash, changesOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
+import { briefOf, briefWords, cash, changesOf, diffOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
 import { briefMail, sizeOf, type MailLook } from "./mailkit";
 
 type Row = { data: any; updated_at: string };
@@ -129,7 +129,7 @@ export async function openedPage(token: string, q: { changed?: boolean; failed?:
       return page(renderCheck({
         name: String(c.who || "there"), to: firstOf(who, p.crew), from: String(c.from || "the office"), id: String(p.id), job: String(job?.name || "A job"), address: siteAt(job), start: day(prep?.targetISO),
         lines: c.lines || p.lines || [], rooms: roomsAt(rooms), sold: Number(c.sold) || undefined, est: c.est, limit: Number(c.limit) || undefined, also: c.also, change: !!c.lines,
-        said: c.ok === undefined ? undefined : { ok: !!c.ok, day: day(c.said), note: c.note, changed: c.changed }, gone: c.ok === undefined && p.status !== "Draft" && !c.lines,
+        said: c.ok === undefined ? undefined : { ok: !!c.ok, day: day(c.said), note: c.note, changed: c.changed, before: Number(c.before) || undefined, out: !c.ok && p.status !== "Draft" && !c.lines }, gone: c.ok === undefined && p.status !== "Draft" && !c.lines,
       }, q));
     }
     const a = await get(io, "asks", x.id), me = (a?.list || []).find((l: any) => l.crew === x.crew);
@@ -174,16 +174,16 @@ async function checked(io: Io, id: string, f: Form): Promise<Said> {
     const next = f.k?.length ? linesFrom(had, { k: f.k, item: f.item, qty: f.qty, rate: f.rate, pay: f.pay }) : had;
     if (f.do === "send" && (!next.length || next.some((l) => !(l.amount > 0)))) return "failed";
     const [job, who] = await Promise.all([get(io, "jobs", p.jobId), get(io, "team", p.crew)]);
-    const now = io.now(), at = now.toISOString(), changed = changesOf(had, next), note = String(f.note || "").trim().slice(0, 500), to = firstOf(who, p.crew), name = String(job?.name || "the job");
+    const now = io.now(), at = now.toISOString(), diff = diffOf(had, next), changed = briefOf(diff, had).map((b) => b.words), short = briefWords(diff, had), note = String(f.note || "").trim().slice(0, 500), to = firstOf(who, p.crew), name = String(job?.name || "the job");
     const send = f.do === "send", again = !!c.lines;
-    const check = { ...c, ok: send, said: at, ...(changed.length ? { changed } : { changed: undefined }), ...(note && !send ? { note } : {}), done: undefined, lines: send ? undefined : c.lines ? next : undefined };
-    const log = [...(p.log || []), { date: day(now), who: c.key || "system", text: `${c.who} ${send ? `sent it to ${to}` : "sent it back"}${changed.length ? `. He changed ${changed.join("; ")}` : ""}${note && !send ? `. “${note}”` : ""}` }];
+    const check = { ...c, ok: send, said: at, ...(changed.length ? { changed, before: sumOf(had) } : { changed: undefined, before: undefined }), ...(note && !send ? { note } : {}), done: undefined, lines: send ? undefined : c.lines ? next : undefined };
+    const log = [...(p.log || []), { date: day(now), who: c.key || "system", text: `${c.who} ${send ? `sent it to ${to}` : "sent it back"}${changed.length ? `. He changed: ${changed.join(". ")}` : ""}${note && !send ? `. “${note}”` : ""}` }];
     const data = send
       ? { ...p, lines: next, check, log, status: "Sent", date: day(now), missed: undefined, ...(again ? { rev: (Number(p.rev) || 1) + 1 } : {}) }
       : { ...p, ...(again ? {} : { lines: next }), check, log };
     if (!(await io.write("ipos", id, data, r.updated_at))) continue;
     const words = send ? `${c.who} sent ${to} ${again ? "the change to his PO" : "his PO"} · ${name}` : `${c.who} sent back ${to}’s PO · ${name}`;
-    const more = send ? changed.join(". ") : note || changed.join(". ");
+    const more = send ? short : note || short;
     /* to him, right now */
     if (send) {
       const did = await io.toCrew(data, job, who).catch((e) => ({ did: [] as string[], bad: [String(e?.message || e).slice(0, 120)], later: false }));

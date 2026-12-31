@@ -41,9 +41,8 @@ import type { BulkDone, BulkHow, BulkWhat } from './pobulk'
 import { BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, PoSum, type CrewRow, type Kept, type Typed } from './poview'
 import { SeePo, SendAsk, SendPo } from './sendpo'
 import { poGot, poStuck } from './waline'
+import { CheckerSaid } from './pochanges'
 
-/** what he changed, "$6 → $5.50" never split over two lines */
-const together = (l: string[]) => l.map((x) => x.replace(/ → /g, '\u00a0→\u00a0')).join('. ')
 /* a phone's two buttons at the foot: side by side when they fit (what's next is the wide one), else each the whole line */
 const ALSO = 'max-sm:grow'
 const NEXT = 'max-sm:grow-[999]'
@@ -312,7 +311,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
           <div className="flex w-full items-center gap-2.5 max-sm:flex-wrap">
             {/* a phone: it's under the lines, so the foot stays small */}
             {remove('max-sm:hidden')}
-            <span className={cn('mr-auto min-w-0 text-[0.9375rem] text-muted', empty || (draft && !his) ? 'max-sm:w-full' : 'max-sm:hidden')} data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline" data-book-find>Show me</button></span> : draft && !his ? <span className="inline-flex items-center gap-1.5" data-book-kept><Check className="h-4 w-4 text-forest-600" strokeWidth={2.6} />Saved</span> : null}</span>
+            <span className={cn('mr-auto min-w-0 text-[0.9375rem] text-muted', empty ? 'max-sm:w-full' : 'max-sm:hidden')} data-book-say>{empty ? <span className="font-medium text-warn-700">{empty} {empty === 1 ? 'line has' : 'lines have'} no price yet <button type="button" onClick={() => setFind(find + 1)} className="ml-1 font-semibold text-brand-700 hover:underline" data-book-find>Show me</button></span> : draft && !his ? <span className="inline-flex items-center gap-1.5 max-sm:hidden" data-book-kept><Check className="h-4 w-4 text-forest-600" strokeWidth={2.6} />Saved</span> : null}</span>
             {way === 'answers' ? <AskMore ask={ask!} /> : !his && draft?.crew !== picked && <Button onClick={() => send(false)} disabled={!lines.length || !!look} className={ALSO} data-book-draft><span className="max-sm:hidden">Save as a draft</span><span className="sm:hidden">Save draft</span></Button>}
             {david && <Button icon={<Send />} disabled={!lines.length || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('check')} className={ALSO} data-book-check>Send to {david}</Button>}
             <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('him')} className={NEXT} data-book-send>{label} · {fmtMoney(total)}</Button>
@@ -322,9 +321,7 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
         )}
       >
         {back && (
-          <div className={WARN_ROW} data-check-back>
-            <span className="min-w-0 flex-1"><b className="font-semibold">{draft!.check!.who} sent it back.</b>{draft!.check!.note ? ` ${draft!.check!.note}` : ''}{draft!.check!.changed?.length ? <span className="mt-0.5 block text-ink-2">He changed {together(draft!.check!.changed)}</span> : null}</span>
-          </div>
+          <CheckerSaid data-check-back="" title={`${draft!.check!.who} sent it back.${draft!.check!.changed?.length ? ' His changes are in.' : ''}`} note={draft!.check!.note} changed={draft!.check!.changed} before={draft!.check!.before} lines={draft!.lines} />
         )}
         {waits.length > 0 && (
           <div className={WARN_ROW} data-book-pending>
@@ -356,7 +353,8 @@ export function BookInstallerModal({ jobId, crew: first, instead, ests: from, le
             )}
             {bulk && pays && <BulkBar key={`${picked}|${bulk}`} rows={rows} start={bulk} onShow={setLook} onApply={apply} onClose={shutMany} />}
             {picked && way !== 'answers' && !bulk && <MissingPrices who={PEOPLE[picked].short} rows={rows} items={s.items} onSave={kept.save} />}
-            {moved > 0 && !bulk && (
+            {/* (David's own list is over it when it's back from him: not said twice) */}
+            {moved > 0 && !bulk && !(back && draft?.check?.changed?.length) && (
               <div className="mb-1 flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-4 text-[0.9375rem] leading-snug text-ink-2 max-md:px-1" data-po-moved={moved}>
                 <span>{moved} {moved === 1 ? 'line' : 'lines'} changed. Only you see what it was.</span>
                 <button type="button" onClick={putBack} className={QUIET} data-po-putback>{moved === 1 ? 'Put it back' : 'Put them back'}</button>
@@ -539,12 +537,11 @@ export function IPOModal({ id, level }: { id: string; level: number }) {
           {has && !mine && !!poStuck(s, p.id, 'check') && <NotThere who={p.check!.who} on={p.check!} sure={poStuck(s, p.id, 'check') === 'yes'} go={() => void checkFromMine(p.id)} />}
           {has && p.check?.lines && !draft && <div className={WARN_ROW} data-check-change><span className="min-w-0 flex-1">{who} has this PO. This is the change to it: {fmtMoney(ipoTotal(p))} → {fmtMoney(ipoTotal({ ...p, lines: p.check.lines }))}.</span></div>}
           {back && !draft && (
-            <div className={WARN_ROW} data-check-back>
-              <span className="min-w-0 flex-1"><b className="font-semibold">{p.check!.who} sent {p.check!.lines ? 'the change' : 'it'} back.</b>{p.check!.note ? ` ${p.check!.note}` : ''}{p.check!.changed?.length ? <span className="mt-0.5 block text-ink-2">He changed {together(p.check!.changed)}</span> : null}</span>
+            <CheckerSaid data-check-back="" title={`${p.check!.who} sent ${p.check!.lines ? 'the change' : 'it'} back.`} note={p.check!.note} changed={p.check!.changed} before={p.check!.before} lines={p.check!.lines || p.lines}>
               {p.check!.lines && <Button onClick={() => start(p.check!.lines!)}>Open the change</Button>}
-            </div>
+            </CheckerSaid>
           )}
-          {p.check?.ok && !!p.check.changed?.length && p.status === 'Sent' && <div className="mb-4 rounded-[0.875rem] bg-wash px-4 py-3 text-[0.9375rem] text-ink" data-check-changed>{p.check.who} changed: {together(p.check.changed)}</div>}
+          {p.check?.ok && !!p.check.changed?.length && p.status === 'Sent' && <CheckerSaid ok data-check-changed="" title={`${p.check.who} approved it with changes.`} changed={p.check.changed} before={p.check.before} lines={p.lines} />}
           {p.status === 'Sent' && !has && poStuck(s, p.id, 'po') === 'yes' && <NotThere who={who} on={p} sure go={fromMine} />}
           {qbBad && <div className={WARN_ROW} data-ipo-qb-warn><IPOQb p={p} /></div>}
           {draft && bulk && <BulkBar key={bulk} rows={rows} start={bulk} onShow={setLook} onApply={(d, how) => { const was = draft; change(d.rows); shutMany(); kept.many(d, how, () => setDraft(was)) }} onClose={shutMany} />}
