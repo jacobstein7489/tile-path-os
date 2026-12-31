@@ -1,88 +1,63 @@
 /* Schedule: what's ahead, on the whole screen (Dec 31, 12:48, Jacob: "why this calendar so small… we can make this even simpler, clean. This
- * should be my forecast kind of schedule of upcoming jobs"). Two views of the same jobs:
- *   Forecast: week by week, a line a job (forecast.tsx).
- *   Month: a calendar, Sunday to Saturday, as wide and as tall as the screen; a job is one bar, in its installer's color, from the day it
- *     started to the day it ends. As many bars a day as the screen has room for. Tap a bar: its installer and its dates, the same small
- *     window as the forecast's. Tap a day: who was where that day (crewday.tsx).
+ * should be my forecast kind of schedule of upcoming jobs"). Two views of the same jobs, both from this week on:
+ *   Forecast: a line a job, its weeks across (forecast.tsx).
+ *   Calendar: five weeks from this one (it was the month: on the 31st that's all gone by). A job is one bar, to the day it ends, an
+ *     installer's jobs together in his color, in the same order every week. Every job is there, no "+11 more". Tap a bar: its installer and its dates, the same small window as the
+ *     forecast's. Tap a day: who was where that day (crewday.tsx).
  * (The week with a row for each installer, and the "Ready to book" list beside it, went: both are in the forecast.) */
 import * as React from 'react'
 import { ChevronRight, PauseCircle } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button, Segmented } from '@/tileos/components/ui/core'
-import { Tip, Pop, Modal } from '@/tileos/components/ui/overlay'
-import { Page, DateStep } from '@/tileos/components/ui/page'
+import { Tip, Modal } from '@/tileos/components/ui/overlay'
+import { Page, DateStep, STICKY_HEAD } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, type PersonKey } from '@/tileos/data/model'
 import { rowsOf } from './upcoming'
-import { TODAY, MONDAY, addDays, dow, md } from '@/tileos/lib/today'
+import { TODAY, MONDAY, addDays, md } from '@/tileos/lib/today'
 import { usePhone } from '@/tileos/lib/phone'
 import { peopleOn } from './crewsaid'
 import { crewColor, oneCrew } from './crewlook'
-import { AheadList, DatesPop, Forecast, daysWords, mondayOf, plansOf, shownEnd, usePlans, type Plan } from './forecast'
+import { AheadList, DatesPop, Forecast, barFill, daysWords, mondayOf, planColor, planWords, shownEnd, usePlans, type Plan } from './forecast'
 
-type View = 'ahead' | 'month'
+type View = 'ahead' | 'cal'
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', o)
-/** the Sunday a week starts on, like Google Calendar */
-const sundayOf = (iso: string) => addDays(iso, -dow(iso))
-/* the weekend, and the days of the month before or after: barely shaded */
-const WEEKEND = 'bg-[rgba(28,27,24,.022)]', OUT_DAY = 'bg-[rgba(28,27,24,.04)]'
-
-/** stack what overlaps into lanes */
-function lanesOf<T extends { start: string; end: string }>(items: T[]) {
-  const lanes: T[][] = []
-  ;[...items].sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end)).forEach((b) => {
-    const lane = lanes.find((l) => l[l.length - 1].end < b.start)
-    if (lane) lane.push(b)
-    else lanes.push([b])
-  })
-  return lanes
-}
 
 export function GamePlanPage() {
-  const phone = usePhone()
-  const [view, setViewRaw] = React.useState<View>(() => { try { return localStorage.getItem('sched-view') === 'month' ? 'month' : 'ahead' } catch { return 'ahead' } })
-  const [anchor, setAnchor] = React.useState(TODAY), [weeks, setWeeks] = React.useState(8)
-  const setView = (v: View) => { setViewRaw(v); setAnchor(TODAY); try { localStorage.setItem('sched-view', v) } catch { /* private window */ } }
-  const month = view === 'month', from = mondayOf(anchor), now = mondayOf(TODAY)
-  /* the arrows: a month, or four weeks of what's ahead */
-  const shift = (n: number) => {
-    if (!month) return setAnchor(addDays(from, n * 28))
-    const y = +anchor.slice(0, 4), m = +anchor.slice(5, 7) - 1 + n, d = new Date(Date.UTC(y, m, 15))
-    setAnchor(d.toISOString().slice(0, 10))
-  }
-  const here = month ? anchor.slice(0, 7) === TODAY.slice(0, 7) : from === now
+  const phone = usePhone(), now = mondayOf(TODAY)
+  const [view, setViewRaw] = React.useState<View>(() => { try { return localStorage.getItem('sched-view') === 'cal' ? 'cal' : 'ahead' } catch { return 'ahead' } })
+  const [from, setFrom] = React.useState(now), [weeks, setWeeks] = React.useState(8)
+  const setView = (v: View) => { setViewRaw(v); setFrom(now); try { localStorage.setItem('sched-view', v) } catch { /* private window */ } }
+  const cal = view === 'cal', first = cal ? addDays(from, -1) : from, last = cal ? addDays(first, CAL_WEEKS * 7 - 1) : addDays(from, weeks * 7 - 1)
   return (
     <Page title="Schedule" bare wide actions={
       <div className="flex w-full flex-wrap items-center gap-2" data-sched-bar>
-        {(month || !phone) && <DateStep label={month ? fmt(anchor.slice(0, 7) + '-01', { month: 'long', year: 'numeric' }) : `${md(from)} – ${md(addDays(from, weeks * 7 - 1))}`} onBack={() => shift(-1)} onForward={() => shift(1)} today={here ? undefined : () => setAnchor(TODAY)} />}
+        {/* the arrows: four weeks on, or back */}
+        {(cal || !phone) && <DateStep label={`${md(first)} – ${md(last)}`} onBack={() => setFrom(addDays(from, -28))} onForward={() => setFrom(addDays(from, 28))} today={from === now ? undefined : () => setFrom(now)} />}
         <span className="contents" data-sched-view>
-          <Segmented<View> value={view} onChange={setView} className={phone ? 'h-11 w-full [&>button]:flex-1 [&>button]:justify-center' : 'ml-auto h-9 [&>button]:whitespace-nowrap'} items={[{ key: 'ahead', label: 'Forecast' }, { key: 'month', label: 'Month' }]} />
+          <Segmented<View> value={view} onChange={setView} className={phone ? 'h-11 w-full [&>button]:flex-1 [&>button]:justify-center' : 'ml-auto h-9 [&>button]:whitespace-nowrap'} items={[{ key: 'ahead', label: 'Forecast' }, { key: 'cal', label: 'Calendar' }]} />
         </span>
       </div>
     }>
-      {month ? <MonthGrid anchor={anchor} /> : phone ? <AheadList /> : <Forecast from={from} onWeeks={setWeeks} />}
+      {cal ? <CalGrid first={first} /> : phone ? <AheadList /> : <Forecast from={from} onWeeks={setWeeks} />}
     </Page>
   )
 }
 
-/* ================= the month ================= */
-type Bar = { key: string; id: string; crew?: PersonKey; start: string; end: string; hold?: string; soft?: boolean; fades?: boolean; plan?: Plan }
+/* ================= the calendar ================= */
+const CAL_WEEKS = 5
+type Bar = { key: string; id: string; crew?: PersonKey; start: string; end: string; plan?: Plan }
 /** the days worked and gone by, and what's going and coming just as the forecast has it: one bar a job */
 function barsOf(s: Store, plans: Plan[]): Bar[] {
-  const one = oneCrew(s)
-  const now = plans.filter((p) => p.start).map((p): Bar => ({ key: p.id, id: p.id, crew: p.crew, start: p.start!, end: shownEnd(p), hold: p.kind === 'hold' ? p.job.hold?.reason || 'On hold' : undefined, soft: p.about || p.pending, fades: !p.end, plan: p }))
-  const from = new Map(now.map((b) => [b.id, b.start]))
+  const one = oneCrew(s), now = plans.filter((p) => p.start).map((p): Bar => ({ key: p.id, id: p.id, crew: p.crew, start: p.guess ? addDays(p.start!, -1) : p.start!, end: shownEnd(p), plan: p })), from = new Map(now.map((b) => [b.id, b.start]))
   const past = s.bookings.filter((b) => s.jobs[b.jobId] && b.end < TODAY && b.end < (from.get(b.jobId) || '9999')).map((b): Bar => ({ key: b.id, id: b.jobId, crew: one(b.crew as PersonKey), start: b.start, end: b.end }))
   return [...past, ...now]
 }
-const barLook = (b: Bar): React.CSSProperties => {
-  if (b.hold) return { background: '#e9ebef', color: '#5b5f68' }
-  const c = crewColor(b.crew)
-  return b.soft ? { background: `color-mix(in srgb, ${c.bg} 55%, transparent)`, border: `1px dashed ${c.bar}`, color: c.text } : { background: c.bg, boxShadow: `inset 0.1875rem 0 0 ${c.bar}`, color: c.text }
-}
-const barSays = (b: Bar) => [b.crew ? PEOPLE[b.crew]?.short : '', b.hold || (b.plan ? (b.plan.about ? `about ${md(b.end)}` : b.plan.end ? daysWords(b.start, b.end) : `from ${md(b.start)}, no end date`) : daysWords(b.start, b.end)), b.plan?.pending ? 'not confirmed' : ''].filter(Boolean).join(', ')
+/** an installer's jobs together, the soonest to end first; then the ones nobody's on; then what's on hold */
+const inOrder = (a: Bar, b: Bar) => Number(a.plan?.kind === 'hold') - Number(b.plan?.kind === 'hold') || Number(!a.crew) - Number(!b.crew) || (a.crew && b.crew ? PEOPLE[a.crew].short.localeCompare(PEOPLE[b.crew].short) : 0) || a.end.localeCompare(b.end) || a.key.localeCompare(b.key)
+const barSays = (b: Bar) => [b.crew ? PEOPLE[b.crew]?.short : '', b.plan ? planWords(b.plan) : daysWords(b.start, b.end)].filter(Boolean).join(', ')
 
-/** the height left for the calendar under the page's head: as many bars a day as fit in it */
+/** the height left for it under the page's head: when the weeks don't need all of it, they share it */
 function useRoom(ref: React.RefObject<HTMLElement | null>) {
   const [h, setH] = React.useState(0)
   React.useLayoutEffect(() => {
@@ -92,72 +67,57 @@ function useRoom(ref: React.RefObject<HTMLElement | null>) {
   }, [ref])
   return h
 }
-function MonthGrid({ anchor }: { anchor: string }) {
-  const s = useStore(), phone = usePhone(), plans = usePlans(), bars = barsOf(s, plans), box = React.useRef<HTMLElement>(null), room = useRoom(box)
-  const m = anchor.slice(0, 7), first = m + '-01', last = addDays(addDays(m + '-28', 4).slice(0, 7) + '-01', -1), [open, setOpen] = React.useState('')
-  const rem = typeof window === 'undefined' ? 15 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 15, HEAD = Math.round(rem * 2.1), LANE = Math.round(rem * (phone ? 1.35 : 1.6))
-  const weeks: { days: string[]; lanes: { b: Bar; start: string; end: string }[][] }[] = []
-  for (let sun = sundayOf(first); sun <= last; sun = addDays(sun, 7)) {
-    const days = Array.from({ length: 7 }, (_, i) => addDays(sun, i)), a = days[0], z = days[6]
-    weeks.push({ days, lanes: lanesOf(bars.filter((b) => b.end >= a && b.start <= z).map((b) => ({ b, start: b.start < a ? a : b.start, end: b.end > z ? z : b.end }))) })
-  }
-  /* the whole month on one screen: the bars that fit, shared out so a quiet week leaves its room to a busy one; the rest "+2 more" */
-  const spare = Math.floor((room - rem * 2.4 - weeks.length * (HEAD + 8)) / LANE)
-  let max = phone ? 4 : 4
-  while (!phone && max < 40 && weeks.reduce((n, w) => n + Math.min(w.lanes.length, max + 1), 0) <= spare) max++
-  const inView = Array.from(new Set(weeks.flatMap((w) => w.lanes.flat()).filter((x) => !x.b.hold && x.b.crew).map((x) => x.b.crew!))), held = weeks.some((w) => w.lanes.flat().some((x) => x.b.hold))
+function CalGrid({ first }: { first: string }) {
+  const s = useStore(), phone = usePhone(), plans = usePlans(), bars = barsOf(s, plans).sort(inOrder), box = React.useRef<HTMLElement>(null), room = useRoom(box), [open, setOpen] = React.useState('')
+  const rem = typeof window === 'undefined' ? 15 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 15, HEAD = Math.round(rem * 2.1), LANE = Math.round(rem * (phone ? 1.45 : 1.75))
+  const weeks = Array.from({ length: CAL_WEEKS }, (_, w) => {
+    const days = Array.from({ length: 7 }, (_, i) => addDays(first, w * 7 + i)), a = days[0], z = days[6]
+    return { days, lanes: bars.filter((b) => b.end >= a && b.start <= z).map((b) => ({ b, start: b.start < a ? a : b.start, end: b.end > z ? z : b.end })) }
+  })
+  const seen = weeks.flatMap((w) => w.lanes), inView = Array.from(new Set(seen.filter((x) => x.b.crew && x.b.plan?.kind !== 'hold').map((x) => x.b.crew!))), held = seen.some((x) => x.b.plan?.kind === 'hold')
   return (
-    <section ref={box} className="flex min-w-0 flex-col overflow-clip rounded-[0.875rem] border border-line bg-pure" style={phone ? undefined : { minHeight: room || undefined }} data-month={max}>
+    <section ref={box} className="flex min-w-0 flex-col overflow-clip rounded-[0.875rem] border border-line bg-pure" style={{ '--sheet-bg': 'var(--color-pure)', ...(phone ? {} : { minHeight: room || undefined }) } as React.CSSProperties} data-cal={first}>
       {(inView.length > 0 || held) && (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-line-2 px-4 py-2.5 text-[0.875rem] text-ink-2" data-crew-key>
           {inView.map((c) => <span key={c} className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-[0.1875rem]" style={{ background: crewColor(c).bar }} />{PEOPLE[c]?.short || c}</span>)}
           {held && <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-[0.1875rem] bg-[#c3c7cf]" />On hold</span>}
         </div>
       )}
-      <div className="grid grid-cols-7 border-b border-line-2">
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => <div key={d} className={cn('py-2 text-center text-[0.875rem] font-semibold text-muted', i > 0 && 'border-l border-line-2', (i === 0 || i === 6) && WEEKEND)} data-month-dow={d}>{d}</div>)}
+      <div className={cn('grid grid-cols-7 border-b border-line-2 bg-pure', STICKY_HEAD)}>
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => <div key={d} className={cn('py-2 text-center text-[0.875rem] font-semibold text-muted', i > 0 && 'border-l border-line-2')} data-cal-dow={d}>{d}</div>)}
       </div>
       {weeks.map(({ days, lanes }) => {
-        const a = days[0], z = days[6], shown = lanes.length > max ? lanes.slice(0, max) : lanes, hidden = lanes.slice(shown.length).flat(), gone = z < TODAY
+        const a = days[0], z = days[6]
         return (
-          <div key={a} className={cn('relative border-b border-line-2 last:border-0', !gone && 'flex-1')} style={{ minHeight: HEAD + Math.max(1, shown.length) * LANE + (hidden.length ? Math.round(rem * 1.3) : 8) }} data-month-week={a}>
+          <div key={a} className="relative flex-1 border-b border-line-2 last:border-0" style={{ minHeight: HEAD + Math.max(1, lanes.length) * LANE + 8 }} data-cal-week={a}>
             <div className="absolute inset-0 grid grid-cols-7">
               {days.map((d, i) => {
-                const out = d.slice(0, 7) !== m, more = hidden.filter((h) => h.start <= d && h.end >= d), n = out ? null : peopleOn(s, d)
+                const n = peopleOn(s, d)
                 return (
-                  <div key={d} className={cn('relative min-w-0', i > 0 && 'border-l border-line-2', out ? OUT_DAY : (i === 0 || i === 6) && WEEKEND)} data-month-day={d}>
+                  <div key={d} className={cn('relative min-w-0', i > 0 && 'border-l border-line-2', (i === 0 || i === 6) && 'bg-[rgba(28,27,24,.022)]')} data-cal-day={d}>
                     {/* tap the day: who was where; how many people worked */}
-                    <button type="button" onClick={() => s.open({ t: 'crewday', day: d })} className="mx-1.5 mt-1 inline-flex min-w-0 items-center gap-1.5 rounded-full hover:text-brand-600 max-sm:mx-0.5" data-month-crew={d}>
-                      <span className={cn('inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[0.875rem] font-semibold tnum', d === TODAY ? 'bg-brand-600 text-white' : out ? 'text-faint' : 'text-ink-2')}>{Number(d.slice(8)) === 1 ? <><span className="max-sm:hidden">{fmt(d, { month: 'short' })}&nbsp;</span>1</> : Number(d.slice(8))}</span>
-                      {n != null && <span className="truncate text-[0.8125rem] text-muted tnum max-lg:hidden" data-month-people={n}>{n} {n === 1 ? 'person' : 'people'}</span>}
+                    <button type="button" onClick={() => s.open({ t: 'crewday', day: d })} className="mx-1.5 mt-1 inline-flex min-w-0 items-center gap-1.5 rounded-full hover:text-brand-600 max-sm:mx-0.5" data-cal-crew={d}>
+                      <span className={cn('inline-flex h-6 min-w-6 items-center justify-center whitespace-nowrap rounded-full px-1 text-[0.875rem] font-semibold tnum', d === TODAY ? 'bg-brand-600 text-white' : d < TODAY ? 'text-faint' : 'text-ink-2')}>{Number(d.slice(8)) === 1 || d === first ? <><span className="max-sm:hidden">{fmt(d, { month: 'short' })}&nbsp;</span>{Number(d.slice(8))}</> : Number(d.slice(8))}</span>
+                      {n != null && <span className="truncate text-[0.8125rem] text-muted tnum max-lg:hidden" data-cal-people={n}>{n} {n === 1 ? 'person' : 'people'}</span>}
                     </button>
-                    {more.length > 0 && (
-                      <Pop width={300} trigger={<button type="button" data-month-more className="absolute bottom-0.5 left-2 whitespace-nowrap text-[0.8125rem] font-semibold text-muted hover:text-brand-600 max-sm:left-1">+{more.length}<span className="max-sm:hidden"> more</span></button>}>
-                        <div className="p-1.5"><div className="text-[0.9375rem] font-semibold text-ink">{fmt(d, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-                          <div className="mt-2 flex flex-col gap-1.5">{lanes.flat().filter((x) => x.start <= d && x.end >= d).map((x) => (
-                            <button key={x.b.key} type="button" onClick={() => s.open({ t: 'job', id: x.b.id })} className="flex w-full min-w-0 flex-col rounded-md px-3 py-1.5 text-left hover:brightness-[.97]" style={barLook(x.b)}><span className="text-[0.875rem] font-semibold leading-snug">{s.jobs[x.b.id]?.name}</span><span className="text-[0.8125rem] leading-snug opacity-80">{barSays(x.b)}</span></button>
-                          ))}</div>
-                        </div>
-                      </Pop>
-                    )}
                   </div>
                 )
               })}
             </div>
-            {shown.map((lane, li) => lane.map(({ b, start, end }) => {
-              const si = days.indexOf(start), ei = days.indexOf(end), left = b.start < a, right = b.end > z, key = b.key + a, name = s.jobs[b.id]?.name, look = barLook(b)
+            {lanes.map(({ b, start, end }, li) => {
+              const si = days.indexOf(start), ei = days.indexOf(end), left = b.start < a || (!!b.plan?.guess && b.start <= a), right = b.end > z, key = b.key + a, name = s.jobs[b.id]?.name, p = b.plan, c = planColor(p || { kind: 'going', crew: b.crew }), hold = p?.kind === 'hold', fades = !!p && !right && (!p.end || p.about)
               const bar = (
-                <button type="button" onClick={b.plan ? undefined : () => s.open({ t: 'job', id: b.id })} data-month-bar={b.id} aria-label={`${name}: ${barSays(b)}`}
-                  className={cn('absolute flex min-w-0 items-center gap-1.5 overflow-hidden px-2.5 text-left text-[0.8125rem] font-semibold leading-none outline-none transition-[filter] hover:brightness-[.97] focus-visible:ring-2 focus-visible:ring-brand-300 max-sm:px-1 max-sm:text-[0.6875rem]', left ? 'rounded-l-none' : 'rounded-l-md', right || b.fades ? 'rounded-r-none' : 'rounded-r-md')}
-                  style={{ ...look, ...(left && !b.soft && !b.hold ? { boxShadow: 'none' } : {}), ...(b.fades && !right ? { background: `linear-gradient(to right, ${b.hold ? '#e9ebef' : crewColor(b.crew).bg} 55%, transparent)` } : {}), left: `calc(${(si / 7) * 100}% + ${left ? 0 : 3}px)`, width: `calc(${((ei - si + 1) / 7) * 100}% - ${(left ? 0 : 3) + (right ? 0 : 3)}px)`, top: HEAD + li * LANE, height: LANE - 3 }}>
-                  {b.hold && <PauseCircle className="h-3.5 w-3.5 shrink-0" />}
+                <button type="button" onClick={p ? undefined : () => s.open({ t: 'job', id: b.id })} data-cal-bar={b.id} aria-label={`${name}: ${barSays(b)}`}
+                  className={cn('absolute flex min-w-0 items-center gap-1.5 overflow-hidden px-2.5 text-left text-[0.875rem] font-semibold leading-none outline-none transition-[filter] hover:brightness-[.97] focus-visible:ring-2 focus-visible:ring-brand-300 max-sm:px-1 max-sm:text-[0.75rem]', left ? 'rounded-l-none' : 'rounded-l-md', right || fades ? 'rounded-r-none' : 'rounded-r-md')}
+                  style={{ color: c.text, ...barFill(c, { dashed: p?.pending, fades: fades ? 55 : 0, edge: !left }), left: `calc(${(si / 7) * 100}% + ${left ? 0 : 3}px)`, width: `calc(${((ei - si + 1) / 7) * 100}% - ${(left ? 0 : 3) + (right ? 0 : 3)}px)`, top: HEAD + li * LANE, height: LANE - 3 }}>
+                  {hold && <PauseCircle className="h-3.5 w-3.5 shrink-0" />}
                   <span className="truncate">{name}</span>
                   {b.crew && ei - si >= 2 && <span className="shrink-0 font-medium opacity-70 max-lg:hidden">{PEOPLE[b.crew].short}</span>}
                   {right && <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 opacity-60" />}
                 </button>
               )
-              return b.plan ? <DatesPop key={key} p={b.plan} plans={plans} open={open === key} onOpenChange={(o) => setOpen(o ? key : '')} trigger={bar} /> : <Tip key={key} label={`${name}: ${barSays(b)}`}>{bar}</Tip>
-            }))}
+              return p ? <DatesPop key={key} p={p} plans={plans} open={open === key} onOpenChange={(o) => setOpen(o ? key : '')} trigger={bar} /> : <Tip key={key} label={`${name}: ${barSays(b)}`}>{bar}</Tip>
+            })}
           </div>
         )
       })}
