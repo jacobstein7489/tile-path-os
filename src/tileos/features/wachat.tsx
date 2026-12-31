@@ -27,6 +27,7 @@ import { siteOf as siteManagerOf } from './steps'
 import { TOPICS, whoGets, type WaTopic } from '@/lib/wasort'
 import { splitPage } from '@/lib/walink'
 import { byHand, HAND } from '@/lib/wahand'
+import { goOwn, ownLink } from './ownwa'
 import { askStates, follow, LineButton, linePage, lineState } from './waline'
 
 export type WaChat = { key: string; phone: string; name: string; /** the client they're with */ of?: string; who?: PersonKey; items: Notice[]; last: Notice; unread: number; t: number; away: boolean; /** (Dec 27, lib/wasort) who in the office it's for, and what it's about (the last thing they wrote) */ whose?: PersonKey; topic?: WaTopic }
@@ -356,15 +357,21 @@ export function WaThread({ c, onBack, onArchive }: { c: WaChat; onBack: () => vo
   )
 }
 
+/** (Dec 30) sent by hand from here (lib/wahand): it's in his chat too, so what was said to him is all in one place */
+function keepMine(phone: string, text: string, jobId?: string) {
+  const s0 = useStore.getState(), me = meOf(s0.role)
+  s0.commit((x) => { x.notices.unshift({ id: `wa.out.${Date.now()}`, ...(jobId ? { jobId } : {}), text: `${PEOPLE[me]?.short || 'The office'}: ${text}`, when: 'Just now', kind: 'field', unread: false, ...keepsTo(x, phone), wa: { from: `+1${ten(phone)}`, to: '', body: text, type: 'text', at: new Date().toISOString(), echo: true, done: true, by: me } } as Notice) }, undefined, { undo: false })
+}
 /** it didn't go: why, and once more. One about a PO is sent again from the PO */
 function Failed({ n }: { n: Notice }) {
   const s = useStore()
   const [busy, setBusy] = React.useState(false)
-  const w = n.wa!, page = linePage(n).page, po = page && (page.kind === 'po' || page.kind === 'check') ? s.ipos.find((p) => p.id === page.id) : undefined
+  const hand = byHand(s.rules), w = n.wa!, page = linePage(n).page, po = page && (page.kind === 'po' || page.kind === 'check') ? s.ipos.find((p) => p.id === page.id) : undefined
   const again = async () => { if (po) { s.open({ t: 'ipo', id: po.id }); return } setBusy(true); const r = await sendFromOffice(w.from, w.body || ''); setBusy(false); if (!r.ok) toast(r.why || 'Couldn’t send. Try again.') }
   return (
     <div className="mt-1 px-1 text-right text-[0.8125rem] leading-snug text-bad-600" data-wa-failed>
       It didn’t go. {w.failed}{(po || (!w.form && canWrite(s, w.from))) && <button type="button" onClick={again} disabled={busy} className="ml-2 min-h-8 font-semibold text-brand-700 hover:underline disabled:opacity-50" data-wa-again>{po ? `Open ${po.id}` : 'Send it again'}</button>}
+      {hand && !po && !w.form && !!w.body && <a href={ownLink({ phone: w.from, text: w.body })} target="_blank" rel="noopener" className="ml-2 inline-flex min-h-8 items-center font-semibold text-brand-700 hover:underline" data-wa-again>Send it again</a>}
     </div>
   )
 }
@@ -426,8 +433,9 @@ function WaReply({ c }: { c: WaChat }) {
   const [busy, setBusy] = React.useState<'' | 'draft' | 'send'>('')
   const [why, setWhy] = React.useState('')
   const area = React.useRef<HTMLTextAreaElement>(null)
-  const open = canWrite(s, c.phone), ready = useFormReady('reply'), us = officePhone(s), touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
-  React.useEffect(() => { if (!open) void loadForms() }, [open])
+  /* (Dec 30) WhatsApp goes by hand (lib/wahand): the arrow opens his chat with it written */
+  const hand = byHand(s.rules), open = canWrite(s, c.phone), ready = useFormReady('reply') && !hand, us = hand ? '' : officePhone(s), touch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+  React.useEffect(() => { if (!open && !hand) void loadForms() }, [open, hand])
   React.useLayoutEffect(() => { const el = area.current; if (!el) return; el.style.height = '0px'; el.style.height = `${Math.min(168, el.scrollHeight)}px` }, [text, busy])
   const put = (v: string) => { setText(v); drafts.set(c.key, v) }
   const write = async () => {
@@ -451,16 +459,21 @@ function WaReply({ c }: { c: WaChat }) {
     if (r.ok) { setText(''); drafts.delete(c.key); setWhy('') } else setWhy(r.why || 'Couldn’t send. Try again.')
   }
   const ROUND = 'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition disabled:opacity-40 max-sm:h-11 max-sm:w-11'
+  const went = () => { const t = text.trim(); setTimeout(() => { keepMine(c.phone, t, chatJob(useStore.getState(), c.items, c.who)?.id); setText(''); drafts.delete(c.key); setWhy('') }, 0) }
   return (
-    <div className="shrink-0 border-t border-line-2 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-3 max-sm:px-2.5 max-sm:pt-2" data-wa-reply={open ? 'open' : 'closed'}>
-      {!open && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Ours to write first goes now, and this one the moment they answer.' : 'More than a day since they wrote, so WhatsApp only lets this go from your own phone.'}</p>}
+    <div className="shrink-0 border-t border-line-2 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-3 max-sm:px-2.5 max-sm:pt-2" data-wa-reply={hand ? 'hand' : open ? 'open' : 'closed'}>
+      {!open && !hand && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-muted" data-wa-closed>{ready ? 'More than a day since they wrote. Ours to write first goes now, and this one the moment they answer.' : 'More than a day since they wrote, so WhatsApp only lets this go from your own phone.'}</p>}
       {why && <p className="mb-2 px-1 text-[0.8125rem] leading-snug text-bad-600" data-wa-why>{why}</p>}
       <div className="flex items-end gap-1 rounded-[1.5rem] border border-line bg-pure p-1 transition-colors focus-within:border-brand-300">
         {ai && <button type="button" onClick={write} disabled={!!busy} aria-label="Write it for me" title="Write it for me" className={cn(ROUND, 'text-ink hover:bg-wash-2')} data-wa-draft><AiSpark className="h-5 w-5" label="" /></button>}
         <textarea ref={area} value={busy === 'draft' ? '' : text} rows={1} placeholder={busy === 'draft' ? 'Writing an answer' : us ? `From ${phoneShown(us)}` : 'Write an answer'} disabled={busy === 'draft'} aria-label={`Answer ${c.name}`}
-          onChange={(e) => put(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing && (open || ready)) { e.preventDefault(); void send() } }}
+          onChange={(e) => put(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing && (open || ready || hand)) { e.preventDefault(); if (!hand) void send(); else if (text.trim()) { goOwn({ name: c.name, phone: c.phone, text: text.trim() }); went() } } }}
           className={cn('scroll-soft min-h-10 min-w-0 flex-1 resize-none bg-transparent px-2 py-[0.5625rem] text-[0.9375rem] leading-snug text-ink outline-none placeholder:text-muted max-sm:min-h-11 max-sm:py-2.5 max-sm:text-[1rem]', !ai && 'pl-3')} data-wa-text />
-        {open || ready
+        {hand
+          ? (text.trim() && busy !== 'draft'
+            ? <a href={ownLink({ phone: c.phone, text: text.trim() })} target="_blank" rel="noopener" onClick={went} aria-label={`Send to ${c.name} on WhatsApp`} title="His WhatsApp opens with this written" className={cn(ROUND, 'bg-brand-600 text-white hover:bg-brand-700')} data-wa-hand><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></a>
+            : <button type="button" disabled aria-label="Send" className={cn(ROUND, 'bg-brand-600 text-white')} data-wa-hand><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></button>)
+          : open || ready
           ? <button type="button" onClick={() => void send()} disabled={!text.trim() || !!busy} aria-label="Send" className={cn(ROUND, 'bg-brand-600 text-white hover:bg-brand-700')} {...(open ? { 'data-wa-send': '' } : { 'data-wa-send-first': '' })}><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></button>
           : (
             <>
@@ -480,9 +493,10 @@ function TellCard({ n, i, x }: { n: Notice; i: number; x: NonNullable<NonNullabl
   const s = useStore()
   const [busy, setBusy] = React.useState(false)
   const [why, setWhy] = React.useState('')
-  const open = !!x.phone && canWrite(s, x.phone)
-  const ready = useFormReady('reply')
-  React.useEffect(() => { if (!open) void loadForms() }, [open])
+  const hand = byHand(s.rules), open = !!x.phone && canWrite(s, x.phone)
+  const ready = useFormReady('reply') && !hand
+  React.useEffect(() => { if (!open && !hand) void loadForms() }, [open, hand])
+  const went = () => setTimeout(() => { useStore.getState().commit((st) => { const y = st.notices.find((z) => z.id === n.id)?.wa?.tell?.[i]; if (y) y.sent = new Date().toISOString() }, undefined, { undo: false }); keepMine(x.phone!, x.text, n.jobId) }, 0)
   /* (Dec 24) sent after an approved message: it goes once they reply */
   const waiting = !!x.q && !!s.notices.find((m) => m.id === x.q)?.wa?.waiting
   const sendFirst = async () => {
@@ -512,7 +526,9 @@ function TellCard({ n, i, x }: { n: Notice; i: number; x: NonNullable<NonNullabl
       {why && <div className="mt-1 text-[0.8125rem] text-bad-600">{why}</div>}
       {!x.sent && (
         <div className="mt-2 flex gap-2">
-          {open || (ready && x.phone)
+          {hand && x.phone
+            ? <a href={ownLink({ phone: x.phone, text: x.text })} target="_blank" rel="noopener" onClick={went} className={cn(BTN, 'h-9 bg-brand-600 px-3.5 text-[0.875rem] text-white hover:bg-brand-700')} data-wa-tell-hand><Send />Send to {x.name.split(' ')[0]}</a>
+            : open || (ready && x.phone)
             ? <button type="button" onClick={open ? send : sendFirst} disabled={busy} className={cn(BTN, 'h-9 bg-brand-600 px-3.5 text-[0.875rem] text-white hover:bg-brand-700')} data-wa-tell-send><Send />Send to {x.name.split(' ')[0]}</button>
             : (
               <>

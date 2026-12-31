@@ -121,6 +121,9 @@ export function renderPO(p: PoPage, o: { changed?: boolean; failed?: boolean } =
   });
 }
 export const renderNoPO = (words = "This PO isn’t open anymore. Ask the office for a new link.") => shell({ title: "Cobblestone", body: `<div class="said nay">${esc(words)}</div>` });
+/** (Dec 30) WhatsApp opens with the press that sends it, so his link can be open before the phone that sent it has saved it: the page looks
+ *  again by itself for half a minute, and then says what's so. n: how many times it looked already */
+export const oneMoment = (n = 0): string | undefined => (n >= 8 ? undefined : shell({ title: "Cobblestone", body: `<div class="said nay">One moment. It opens by itself.</div>` }).replace("</head>", `<meta http-equiv="refresh" content="4;url=?look=${n + 1}"></head>`));
 
 /* ---------------- (Dec 26, 21:00) looked over first, and asked who can ----------------
  * Two more pages, the same look: the one who approves a PO before it goes (David) changes what he wants and sends it on, or

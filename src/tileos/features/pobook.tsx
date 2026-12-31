@@ -34,13 +34,14 @@ import { useQbEstimates, qbJobOf, qbName, qbWhat, EstTag } from './qbestlist'
 import { qbEstimatesCached, pendingFor, estStanding, type QbEst } from './qbscope'
 import { askOf, can, ipoStatus, linesOf, oneStand } from './postand'
 import { poStarts } from './postarts'
-import { sendToCheck, checkFromMine, deliverCheck, withHim, sentBack, looksItOver } from './pocheck'
+import { sendToCheck, checkFromMine, checkMsg, deliverCheck, withHim, sentBack, looksItOver } from './pocheck'
 import { askInstallers, deliverAsk, giveJob, closeAsk } from './poask'
 import { crewHas, fillCrewPrices, keepCrewRates } from './crewprices'
 import type { BulkDone, BulkHow, BulkWhat } from './pobulk'
 import { BulkBar, CrewPick, GreenTabs, KeptBar, MissingPrices, PoAreas, PoShell, PoSum, Said, type CrewRow, type Kept, type Typed } from './poview'
 import { SeePo, SendAsk, SendPo } from './sendpo'
 import { poGot, poStuck } from './waline'
+import { SendButton, useHand, useReady, type OwnMsg } from './ownwa'
 import { CheckerSaid } from './pochanges'
 import { leastFor, pctOff, type Cut } from './trycut'
 import { TryCut, useTry } from './trycutui'
@@ -549,6 +550,9 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
   const total = ratio.total
   const who = PEOPLE[p.crew].short
   const x = ipoStatus(p)
+  /* (Dec 30, 20:53) WhatsApp goes by hand (lib/wahand): what isn't with him yet is one press, his chat opens with it written */
+  const hand = useHand(), stuck = has ? (mine ? '' : poStuck(s, p.id, 'check')) : p.status === 'Sent' ? poStuck(s, p.id, 'po') : ''
+  const msg = useReady(hand && REAL.cloud && stuck && (has || stuck === 'yes') ? JSON.stringify([has, p.id, p.rev, p.check?.at, ipoTotal(p)]) : '', () => (has ? checkMsg({ id: p.id, jobId: p.jobId, crew: p.crew, lines: p.check?.lines || p.lines }) : import('./posend').then((m) => m.poMsg(p))))
   const again = () => void import('./posend').then((m) => m.deliverIPO(p.id)), fromMine = () => void import('./posend').then((m) => m.poFromMine(p.id))
   /* a second installer on the job: the share is of all of them together */
   const others = p.status === 'Rejected' ? [] : livePOs(s, p.jobId).filter((y) => y.id !== p.id && sameWork(y.ests, p.ests))
@@ -576,12 +580,14 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
   /* sent on from here: a draft goes to him, a change is his PO's next revision */
   const sendOn = () => { const c = p.check?.lines, e1 = p.check?.ests; noCheck(); if (c) setIPOLines(p.id, c, { revise: true, ests: e1 }); else sendDraftIPO(p.id) }
   const go = (first: boolean) => { if (!draft) return; if (first) sendToCheck(p.id, draft); else setIPOLines(p.id, draft, { revise: true }); stop() }
+  /* (Dec 30) it isn't with him yet: that's the one thing to do, and it's where the main button always is */
+  const toHim = hand && stuck === 'yes' ? <SendButton msg={msg} alone go={has ? () => void checkFromMine(p.id) : fromMine} icon={<Send />} className={NEXT} data-not-there-go>Send to {has ? p.check!.who : who}</SendButton> : null
   const main = draft
     ? <>
       {david && <Button icon={<Send />} disabled={!lines.length || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('check')} className={ALSO} data-ipo-check>Send to {david}</Button>}
       <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('him')} className={NEXT} data-ipo-send-change>Send to {who} · {fmtMoney(total)}</Button>
     </>
-    : has ? (mine ? <Button variant="primary" icon={<Send />} onClick={sendOn} className={NEXT} data-ipo-approve>Approve and send to {who}</Button> : <Button onClick={sendOn} className={NEXT} data-ipo-nowait>Send without waiting</Button>)
+    : toHim || (has ? (mine ? <Button variant="primary" icon={<Send />} onClick={sendOn} className={NEXT} data-ipo-approve>Approve and send to {who}</Button> : <Button onClick={sendOn} className={NEXT} data-ipo-nowait>Send without waiting</Button>)
       : p.status === 'Sent' ? (
         <Menu align="end" width={250} trigger={<Button variant="primary" iconRight={<ChevronDown className="h-4 w-4" />} className={NEXT} data-ipo-answer>Record his answer</Button>}>
           <MenuItem icon={<Check className="h-4 w-4" />} onSelect={() => answerIPO(p.id, true)} data-ipo-yes>He accepted</MenuItem>
@@ -589,7 +595,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
           <MenuLabel>He said no</MenuLabel>
           {['Booked on another job', 'Price too low', 'Too far', 'Something else'].map((r) => <MenuItem key={r} onSelect={() => answerIPO(p.id, false, r === 'Something else' ? undefined : r)} data-ipo-why={r}>{r}</MenuItem>)}
         </Menu>
-      ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id, ests: p.ests })} className={NEXT}>Pick another installer</Button> : null
+      ) : p.status === 'Rejected' ? <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id, ests: p.ests })} className={NEXT}>Pick another installer</Button> : null)
   const tag = <span data-ipo-status><EstTag cat={x.cat} word={x.label} /></span>
   const del = () => askDelete(`Delete ${p.id}?`, () => deleteIPO(p.id), `${who}’s PO, ${fmtMoney(ipoTotal(p))}`)
   const facts = [`${p.id}${p.rev && p.rev > 1 ? `, revision ${p.rev}` : ''}`, has && x.label !== 'Not sent yet' ? `Sent ${md(dayHere(p.check!.at))}` : p.date, (has || p.status === 'Sent') && poStuck(s, p.id, has ? 'check' : 'po') !== 'yes' ? poGot(s, p.id, has ? 'check' : 'po') : '', p.status === 'Rejected' ? p.reason : ''].filter(Boolean).join(' · ')
@@ -613,11 +619,12 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
             {draft ? <Button onClick={stop} className={ALSO} data-ipo-stop>Cancel</Button> : (
               <Menu align="end" width={260} trigger={<Button className={ALSO} data-ipo-more>More</Button>}>
                 {has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => { const ls = p.check?.lines; noCheck(); if (ls) start(ls) }} data-ipo-takeback>Change it</MenuItem>}
-                {has && !mine && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => void checkFromMine(p.id)} data-ipo-mine>Send from my WhatsApp</MenuItem>}
-                {has && !p.check?.missed && !p.check?.own && !mine && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => void deliverCheck(p.id)}>Send it to {p.check!.who} again</MenuItem>}
+                {has && !mine && !hand && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => void checkFromMine(p.id)} data-ipo-mine>Send from my WhatsApp</MenuItem>}
+                {has && toHim && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={sendOn} data-ipo-nowait>Send without waiting for {p.check!.who}</MenuItem>}
+                {has && !p.check?.missed && !p.check?.own && !mine && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={() => void deliverCheck(p.id)} data-ipo-again>Send it to {p.check!.who} again</MenuItem>}
                 {(p.status === 'Sent' || p.status === 'Accepted') && !has && <MenuItem icon={<FilePen className="h-4 w-4" />} onSelect={() => start(p.lines)} data-ipo-change>Change it</MenuItem>}
-                {p.status === 'Sent' && !has && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={fromMine} data-ipo-mine>Send from my WhatsApp</MenuItem>}
-                {p.status === 'Sent' && !p.missed && !p.own && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again}>Send it again</MenuItem>}
+                {p.status === 'Sent' && !has && !hand && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={fromMine} data-ipo-mine>Send from my WhatsApp</MenuItem>}
+                {p.status === 'Sent' && !has && !p.missed && !p.own && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={again} data-ipo-again>Send it again</MenuItem>}
                 {see && <MenuItem icon={<FileText className="h-4 w-4" />} onSelect={see} data-po-est>Open the estimate</MenuItem>}
                 {b1 && <MenuItem icon={beside ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />} onSelect={flip} data-po-beside-flip>{beside ? 'Hide the estimate’s prices' : 'Show the estimate’s prices'}</MenuItem>}
                 {rows.some((l) => l.note) && <MenuItem icon={<AlignLeft className="h-4 w-4" />} onSelect={flipMemo} data-po-memo-flip={memo ? '1' : '0'}>{memo ? 'Show only what matters in the memo' : 'Show the whole memo'}</MenuItem>}
@@ -632,7 +639,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
         }
       >
         <div data-ipo-win={p.id}>
-          {has && !mine && !!poStuck(s, p.id, 'check') && <NotThere who={p.check!.who} on={p.check!} sure={poStuck(s, p.id, 'check') === 'yes'} go={() => void checkFromMine(p.id)} />}
+          {has && !!stuck && <NotThere hand={hand} msg={toHim ? undefined : msg} bare={!!toHim} who={p.check!.who} on={p.check!} sure={stuck === 'yes'} go={() => void checkFromMine(p.id)} />}
           {has && p.check?.lines && !draft && <div className={WARN_ROW} data-check-change><span className="min-w-0 flex-1">{who} has this PO. This is the change to it: {fmtMoney(ipoTotal(p))} → {fmtMoney(ipoTotal({ ...p, lines: p.check.lines }))}.</span></div>}
           {back && !draft && (
             <CheckerSaid data-check-back="" title={`${p.check!.who} sent ${p.check!.lines ? 'the change' : 'it'} back.`} note={p.check!.note} changed={p.check!.changed} before={p.check!.before} lines={p.check!.lines || p.lines}>
@@ -640,7 +647,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
             </CheckerSaid>
           )}
           {p.check?.ok && !!p.check.changed?.length && p.status === 'Sent' && <CheckerSaid ok data-check-changed="" title={`${p.check.who} approved it with changes.`} changed={p.check.changed} before={p.check.before} lines={p.lines} />}
-          {p.status === 'Sent' && !has && poStuck(s, p.id, 'po') === 'yes' && <NotThere who={who} on={p} sure go={fromMine} />}
+          {!has && stuck === 'yes' && <NotThere hand={hand} bare={!!toHim} who={who} on={p} sure go={fromMine} by={p.check?.ok && p.own ? p.check.who : undefined} />}
           {qbBad && <div className={WARN_ROW} data-ipo-qb-warn><IPOQb p={p} /></div>}
           {draft && bulk && <BulkBar key={bulk} rows={rows} start={bulk} onShow={setLook} onApply={(d, how) => { const was = draft; change(d.rows); shutMany(); kept.many(d, how, () => setDraft(was)) }} onClose={shutMany} />}
           <PoAreas key={draft ? 'edit' : 'read'} whole={memo} lines={look?.rows || rows} changes={p.changes} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={draft ? change : undefined} onBulk={(room) => { setLook(null); setBulk(`room:${room}`) }} find={find} folded={!draft && new Set(lines.map((l) => l.room || '')).size > 4} />
@@ -654,10 +661,14 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
   )
 }
 
-/** (Dec 29, 13:07, Jacob: "David said he didn't get a PO") it didn't get to him on WhatsApp: said plainly, with the way that does */
-function NotThere({ who, on, sure, go }: { who: string; on: { by?: string[]; missed?: string }; /** WhatsApp said no, or it waits. Else: no word from it yet */ sure: boolean; go: () => void }) {
-  const mail = on.by?.includes('email')
-  return <div className={WARN_ROW} data-not-there><span className="min-w-0 flex-1 max-sm:basis-full"><b className="font-semibold">{sure ? `${who} doesn’t have it on WhatsApp yet.` : `${who} hasn’t opened it yet.`}</b>{mail ? ' It’s in his email.' : on.missed ? ` ${on.missed.replace(/^WhatsApp: /, '').replace(/^./, (x) => x.toUpperCase()).replace(/\.$/, '')}.` : ''}</span><Button variant="primary" className="rounded-full max-md:rounded-full max-sm:w-full" onClick={go} data-not-there-go>Send from my WhatsApp</Button></div>
+/** (Dec 29, 13:07, Jacob: "David said he didn't get a PO") it isn't with him yet: said plainly, with the one press that does it */
+function NotThere({ who, on, sure, go, hand, msg, by, bare }: { /** its button is the window's own, at the bottom */ bare?: boolean; who: string; on: { by?: string[]; missed?: string }; /** WhatsApp said no, or it waits. Else: no word from it yet */ sure: boolean; go: () => void; /** WhatsApp goes by hand */ hand: boolean; msg?: OwnMsg; /** who approved it just now */ by?: string }) {
+  const mail = on.by?.includes('email'), why = on.missed ? `${on.missed.replace(/^WhatsApp: /, '').replace(/^./, (x) => x.toUpperCase()).replace(/\.$/, '')}.` : ''
+  const [say, more] = !hand ? [sure ? `${who} doesn’t have it on WhatsApp yet.` : `${who} hasn’t opened it yet.`, mail ? 'It’s in his email.' : why]
+    : by ? [`${by} approved it.`, mail ? `It’s in ${who}’s email. Send it on WhatsApp too.` : `Now send it to ${who}.`]
+      : !sure ? [`${who} hasn’t opened it yet.`, mail ? 'It’s in his email too.' : '']
+        : mail ? [`It’s only in ${who}’s email.`, 'Send it on WhatsApp too.'] : [`${who} doesn’t have it yet.`, why]
+  return <div className={WARN_ROW} data-not-there><span className="min-w-0 flex-1 max-sm:basis-full"><b className="font-semibold">{say}</b>{more && ` ${more}`}</span>{!bare && <SendButton msg={msg} alone go={go} className="rounded-full max-md:rounded-full max-sm:w-full" data-not-there-go>{hand ? 'Send it again' : 'Send from my WhatsApp'}</SendButton>}</div>
 }
 /** its copy in QuickBooks: there, with its number — or not yet, why, and what to do about it */
 function IPOQb({ p }: { p: IPO }) {

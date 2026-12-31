@@ -106,12 +106,12 @@ export function SendPo({ level, jobId, crew, lines, ests, id: known, rev, change
   /* what goes out, word for word, and the page it opens */
   const id = pid, from = PEOPLE[meOf(s.role)]?.short || 'the office', total = lines.reduce((n, l) => n + l.amount, 0)
   const goes = first ? checkGoes(s, { id, jobId, crew, lines, who: c.name }, linkOf(id, 'check')) : poGoes(s, { id, jobId, crew, rev, lines, changes: [] }, linkOf(id))
-  const html = usePage(JSON.stringify([to, c.name, lines]), (m) => (first ? m.renderCheck({ ...where(job), id, name: c.name, to: he, from, lines, ...checkFacts(s, { jobId, lines, ests, id: known }), change, hand: sendsOn(s) }) : m.renderPO({ ...where(job), id, name: he, rev: rev || 1, lines: m.hisLines(lines), total })))
+  const html = usePage(JSON.stringify([to, c.name, lines]), (m) => (first ? m.renderCheck({ ...where(job), id, name: c.name, to: he, from, lines, ...checkFacts(s, { jobId, lines, ests, id: known }), change, hand: sendsOn(s, crew) }) : m.renderPO({ ...where(job), id, name: he, rev: rev || 1, lines: m.hisLines(lines), total })))
   const [seen, setSeen] = React.useState<Seen>('page')
-  const both = look ? <WhoSees to={to} he={PEOPLE[crew].name} then={thenWords(s, he)} david={david ? c.name : undefined} onPick={flip} /> : (
+  const both = look ? <WhoSees to={to} he={PEOPLE[crew].name} then={thenWords(s, crew)} david={david ? c.name : undefined} onPick={flip} /> : (
     <div role="radiogroup" aria-label="Who gets it" className="flex flex-col gap-1.5" data-send-po={to}>
       {([...(david ? ['check' as const] : []), 'him' as const]).map((k) => {
-        const mine = k === to, words = k === 'check' ? <>He can change it and approve it. Then {thenWords(s, he)}.</> : <>He accepts it, or says why not.</>
+        const mine = k === to, words = k === 'check' ? <>He can change it and approve it. Then {thenWords(s, crew)}.</> : <>He accepts it, or says why not.</>
         return (
           <div key={k} className={cn('overflow-hidden rounded-[0.875rem] transition-colors', mine ? 'on-paper bg-[#f7f4ed] shadow-[0_0.375rem_1.25rem_-0.5rem_rgba(0,0,0,.35)]' : 'hover:bg-white/[.07]')} data-send-to={k}>
             <button type="button" role="radio" aria-checked={mine} onClick={() => flip(k)} className="flex w-full items-start gap-3 rounded-[0.875rem] px-3.5 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-white/60">
@@ -197,9 +197,9 @@ export function SeePo({ level, p, as, onClose }: { level: number; p: IPO; as?: '
   const c = side === 'check' ? p.check : undefined, lines = c?.lines || p.lines, name = c ? c.who : he
   const all = c ? lines.reduce((n, l) => n + l.amount, 0) : ipoTotal(p)
   const said = p.status === 'Accepted' || p.status === 'Rejected' ? { ok: p.status === 'Accepted', day: p.date, ...(p.reason ? { reason: p.reason } : {}) } : undefined
-  const html = usePage(JSON.stringify([lines, p.status, p.rev, name, c?.ok]), (m) => (c ? m.renderCheck({ ...where(job), id: p.id, name, to: he, from: c.from || 'the office', lines, sold: c.sold, est: c.est, limit: c.limit, also: c.also, change: !!c.lines, hand: sendsOn(s), ...(c.ok === undefined ? { gone: p.status !== 'Draft' && !c.lines } : { said: { ok: c.ok, ...(c.said ? { day: md(dayHere(c.said)) } : {}), note: c.note, changed: c.changed, before: c.before, out: !c.ok && p.status !== 'Draft' && !c.lines } }) })
+  const html = usePage(JSON.stringify([lines, p.status, p.rev, name, c?.ok]), (m) => (c ? m.renderCheck({ ...where(job), id: p.id, name, to: he, from: c.from || 'the office', lines, sold: c.sold, est: c.est, limit: c.limit, also: c.also, change: !!c.lines, hand: sendsOn(s, p.crew), ...(c.ok === undefined ? { gone: p.status !== 'Draft' && !c.lines } : { said: { ok: c.ok, ...(c.said ? { day: md(dayHere(c.said)) } : {}), note: c.note, changed: c.changed, before: c.before, out: !c.ok && p.status !== 'Draft' && !c.lines } }) })
     : m.renderPO({ ...where(job), id: p.id, name: he, rev: p.rev || 1, lines: m.hisLines(m.withChanges(p)), total: all, ...(said ? { answer: said } : {}) })))
-  return <Sees level={level} onClose={onClose} job={job} sub={`${p.id}, ${fmtMoney(all)}`} side={p.check && !as ? <WhoSees to={side} he={PEOPLE[p.crew].name} then={thenWords(s, he)} david={p.check.who} onPick={setSide} /> : undefined} name={name} html={html} sent={poLine(s, p.id, c ? 'check' : 'po')}
+  return <Sees level={level} onClose={onClose} job={job} sub={`${p.id}, ${fmtMoney(all)}`} side={p.check && !as ? <WhoSees to={side} he={PEOPLE[p.crew].name} then={thenWords(s, p.crew)} david={p.check.who} onPick={setSide} /> : undefined} name={name} html={html} sent={poLine(s, p.id, c ? 'check' : 'po')}
     goes={c ? checkGoes(s, { id: p.id, jobId: p.jobId, crew: p.crew, lines, who: name }, linkOf(p.id, 'check')) : poGoes(s, p, linkOf(p.id))} phone={(c ? checkerOf(s).phone : phoneOf(s, p.crew)) || ''} full={c ? name : PEOPLE[p.crew].name} />
 }
 /** "can you do this job?", to one of the ones asked */

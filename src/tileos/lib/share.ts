@@ -15,7 +15,10 @@ export const waLinkTo = (phone: string | undefined, text: string) => {
   return n.length >= 11 ? `https://wa.me/${n}?text=${encodeURIComponent(text)}` : waLink(text)
 }
 export function openWhatsAppTo(phone: string | undefined, text: string) {
-  try { window.open(waLinkTo(phone, text), '_blank', 'noopener,noreferrer') } catch { /* a blocked window */ }
+  /* (Dec 30) a computer: right into WhatsApp Web, without the "Continue to chat" page between */
+  const n = (phone || '').replace(/\D/g, ''), web = !window.matchMedia('(pointer: coarse)').matches && n.length >= 10
+  const url = web ? `https://web.whatsapp.com/send?phone=${n.length === 10 ? '1' + n : n}${text ? `&text=${encodeURIComponent(text)}` : ''}` : waLinkTo(phone, text)
+  try { window.open(url, '_blank', 'noopener,noreferrer') } catch { /* a blocked window */ }
 }
 export async function copyText(text: string) {
   try { await navigator.clipboard.writeText(text); toast('Copied. Paste it where you need it') } catch { toast('Couldn’t copy. Select it and copy') }

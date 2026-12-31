@@ -62,6 +62,7 @@ import { HereWin, useHere, type Win } from './here'
 import { hasUpdates, NextCard, SEC_BOX, SecFold, SecHead, Sheet, SHEET_COLS, SHEET_JOB, SHEET_ROW, SHEET_WHO, SheetBand, TodaySheet, Updates, openStop, stopsToday } from './todayparts'
 import { dayRows, dayTo, sendsDay } from './dayjobs'
 import { poStuck } from './waline'
+import { linkTo, useHand, useReady } from './ownwa'
 import { withHim } from './pocheck'
 import { ipoTotal } from './poratio'
 import { sellsTile } from '@/tileos/data/directory'
@@ -2333,7 +2334,7 @@ function stuckPO(s: Store) {
   for (const p of s.ipos) {
     const he = PEOPLE[p.crew]?.short || 'him', chk = withHim(p), how = chk ? poStuck(s, p.id, 'check') : p.status === 'Sent' ? poStuck(s, p.id, 'po') : ''
     if (!s.jobs[p.jobId] || !(how === 'yes' || (how === 'maybe' && Date.now() - Date.parse(p.check?.at || '') > 2 * 3600_000))) continue
-    return { p, sure: how === 'yes', who: chk ? p.check!.who : he, what: chk ? `${he}’s PO` : 'his PO', go: () => void (chk ? import('./pocheck').then((m) => m.checkFromMine(p.id)) : import('./posend').then((m) => m.poFromMine(p.id))) }
+    return { p, chk, sure: how === 'yes', who: chk ? p.check!.who : he, what: chk ? `${he}’s PO` : 'his PO', /** (Dec 30) whoever approved it just now */ by: !chk && p.own && p.check?.ok ? p.check.who : '', go: () => void (chk ? import('./pocheck').then((m) => m.checkFromMine(p.id)) : import('./posend').then((m) => m.poFromMine(p.id))) }
   }
 }
 const isUpdate = (l: Line) => l.k === 'plate' && (l.x.kind === 'rounds' || l.x.kind === 'daily' || (l.x.kind === 'dailies' && !l.x.key.startsWith('dmiss:')))
@@ -2359,6 +2360,8 @@ function DayOf({ parts, me, job, own, done, onDone, foot }: { /** what's folded 
   const wait = own && job === 'all' && sendsDay(s) && !toSend.length ? dayRows(s).filter((r) => !r.sent) : []
   /* (Dec 29, 13:07, Jacob: "David said he didn't get a PO, so fix it up") one that isn't with whoever it's for comes before all of it */
   const notThere = own && job === 'all' && ['owner', 'pm', 'office'].includes(s.role) ? stuckPO(s) : undefined
+  /* (Dec 30, 20:53) WhatsApp goes by hand (lib/wahand): Send it opens his chat, written */
+  const hand = useHand(), stuckMsg = useReady(notThere && hand && REAL.cloud ? JSON.stringify([notThere.p.id, notThere.p.rev, notThere.chk, notThere.p.check?.at, ipoTotal(notThere.p)]) : '', () => { const { p, chk } = notThere!; return chk ? import('./pocheck').then((m) => m.checkMsg({ id: p.id, jobId: p.jobId, crew: p.crew, lines: p.check?.lines || p.lines })) : import('./posend').then((m) => m.poMsg(p)) })
   const first = headOf(lines, me, aiPick), sendIt = !notThere && wait.length > 0 && (!first || hourNow() >= 15), head = sendIt || notThere ? undefined : first
   const rest = lines.filter((l) => l !== head)
   const why = head ? whyFirst(s, head, marks.get(lineKeyOf(head))?.why) : ''
@@ -2377,7 +2380,7 @@ function DayOf({ parts, me, job, own, done, onDone, foot }: { /** what's folded 
   const updates = <Updates stops={stops} pick={pick} asked={sendIt} remind={own ? undefined : { name: PEOPLE[me]?.short || 'them', go: () => remindLine(me, `Send the daily updates · ${toSend.length} ${toSend.length === 1 ? 'project' : 'projects'}`, { t: 'dailies', who: me, jobs: toSend.map((x) => x.job.id) }) }} />
   return (
     <div className="flex flex-col gap-5 max-sm:gap-4 md:gap-3.5" data-today-parts data-today-one data-first-by={marks.size ? (byAi ? 'ai' : 'rules') : 'none'}>
-      {notThere ? <NextCard problem={notThere.sure} title={`${notThere.who} ${notThere.sure ? 'doesn’t have' : 'hasn’t opened'} ${notThere.what}`} where={`${s.jobs[notThere.p.jobId]?.name || ''}, ${fmtMoney(ipoTotal({ ...notThere.p, lines: notThere.p.check?.lines || notThere.p.lines }))}`} onClick={() => s.open({ t: 'ipo', id: notThere.p.id })} action={<button type="button" onClick={notThere.go} data-next-po={notThere.p.id}>Send it</button>} />
+      {notThere ? <NextCard problem={notThere.sure && !hand} why={hand && notThere.by ? `${notThere.by} approved it` : ''} title={hand && notThere.sure ? `Send ${notThere.who} ${notThere.what}` : `${notThere.who} ${notThere.sure ? 'doesn’t have' : 'hasn’t opened'} ${notThere.what}`} where={`${s.jobs[notThere.p.jobId]?.name || ''}, ${fmtMoney(ipoTotal({ ...notThere.p, lines: notThere.p.check?.lines || notThere.p.lines }))}`} onClick={() => s.open({ t: 'ipo', id: notThere.p.id })} action={stuckMsg ? <a {...linkTo(stuckMsg, undefined, true)} data-next-po={notThere.p.id} data-send-wa>Send it</a> : <button type="button" onClick={notThere.go} data-next-po={notThere.p.id}>Send it</button>} />
         : sendIt ? <NextCard why="Every update is in" title={`Send ${wait.length === 1 ? wait[0].job.name : `today’s ${wait.length} jobs`} to ${dayTo(s).name}`} where={wait.length === 1 ? undefined : wait.length > 3 ? `${wait.slice(0, 2).map((r) => r.job.name).join(', ')} and ${wait.length - 2} more` : wait.map((r) => r.job.name).join(', ')} onClick={() => s.open({ t: 'sendday' })} action={<button type="button" onClick={() => s.open({ t: 'sendday' })} data-day-next>Send</button>} />
         : head ? <NextLook.Provider value={{ why }}><Safe name="Today next"><LineRow l={head} me={me} /></Safe></NextLook.Provider>
         /* nothing but the updates left: the first of them */

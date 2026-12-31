@@ -113,9 +113,9 @@ const rowsOf = async (collection: string, ids: string[]): Promise<Record<string,
   if (error) throw new Error(error.message);
   return Object.fromEntries(((data || []) as { id: string; data: any }[]).map((r) => [r.id, r.data]));
 };
-async function dayPage(day: string): Promise<Response> {
+async function dayPage(day: string, look = 0): Promise<Response> {
   const kept = await loadDay(day);
-  if (!kept) return page(renderVisitNone("This day isn’t here anymore. Ask the office."), 404);
+  if (!kept) return page((await import("./popage")).oneMoment(look) || renderVisitNone("This day isn’t here anymore. Ask the office."), 404);
   const [jobs, rooms, diary] = await Promise.all([rowsOf("jobs", kept.jobs), rowsOf("rooms", kept.jobs), rowsOf("diary", kept.jobs)]);
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], label = `${MON[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
   const { dayView } = await import("@/tileos/lib/dayview");
@@ -136,14 +136,14 @@ async function dayPage(day: string): Promise<Response> {
 const page = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 
 /** the page for a link — or a plain "not here" when the link isn't a real one */
-export async function visitPage(token: string): Promise<Response> {
+export async function visitPage(token: string, /** (Dec 30) how many times it looked for it: what it opens can still be on its way */ look = 0): Promise<Response> {
   /* (Dec 29) a message from a job's chat (lib/chat.server) */
   if (token.startsWith("m.")) {
     const { chatOfToken, chatPage } = await import("./chat.server"), m = chatOfToken(token);
-    return m ? chatPage(m).catch((e) => { console.error("chat page failed", e); return page(renderVisitNone("This can’t be opened right now. Try again in a minute."), 500); }) : page(renderVisitNone("This link isn’t right. Ask the office for a new one."), 404);
+    return m ? chatPage(m, look).catch((e) => { console.error("chat page failed", e); return page(renderVisitNone("This can’t be opened right now. Try again in a minute."), 500); }) : page(renderVisitNone("This link isn’t right. Ask the office for a new one."), 404);
   }
   const d = dayOfToken(token);
-  if (d) return dayPage(d).catch((e) => { console.error("day page failed", e); return page(renderVisitNone("This can’t be opened right now. Try again in a minute."), 500); });
+  if (d) return dayPage(d, look).catch((e) => { console.error("day page failed", e); return page(renderVisitNone("This can’t be opened right now. Try again in a minute."), 500); });
   const v = visitOfToken(token);
   if (!v) return page(renderVisitNone(), 404);
   try {

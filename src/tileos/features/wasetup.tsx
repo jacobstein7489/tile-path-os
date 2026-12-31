@@ -4,7 +4,7 @@
  * decide: who gets a message, and what goes out by itself. The rest is there when it's asked for (···). Not connected yet: the steps,
  * and nothing else */
 import * as React from 'react'
-import { Check, ChevronDown, Copy, FlaskConical, Link2, ListChecks, MessageCircle, MoreHorizontal, RefreshCw, Send } from 'lucide-react'
+import { Check, ChevronDown, Copy, FlaskConical, Hand, Link2, ListChecks, MessageCircle, MoreHorizontal, RefreshCw, Send } from 'lucide-react'
 import { Avatar, Button, ROUND_BTN, TextArea } from '@/tileos/components/ui/core'
 import { Card } from '@/tileos/components/ui/page'
 import { Menu, MenuItem, MenuSep, Modal } from '@/tileos/components/ui/overlay'
@@ -20,6 +20,8 @@ import { insidePeople } from './steps-ui'
 import { Switch } from './automations'
 import { loadForms, setWaAuto, STATUS, useWaForms } from './waforms-ui'
 import { officePhone, phoneShown } from './wachat'
+import { useHand } from './ownwa'
+import { askSure } from '@/tileos/components/ui/sure'
 import { phoneOf } from './mytasks'
 import { ten } from './jobchat'
 
@@ -36,11 +38,36 @@ const BY_ITSELF: { key: keyof WaAuto; form?: WaFormKey; label: string }[] = [
 ]
 
 export function WhatsAppCard() {
+  const hand = useHand()
+  return hand ? <ByHand /> : <Connected />
+}
+/** (Dec 30, 20:51, Jacob: "We can't afford that") the way it is: by hand (lib/wahand), and nothing to set up. Connecting a number is still
+ *  there, under ···, for one that can be lost */
+function ByHand() {
+  const s = useStore()
+  const connect = () => askSure('Connect a number to Tile OS?', () => s.commit((x) => { x.rules.waSoft = true }, undefined, { undo: false }), 'WhatsApp can close a number that’s connected to software, even when you did nothing wrong. Only use one you can lose, never the office’s.', 'Go on')
+  return (
+    <div data-wa-card="hand"><Card pad={false}>
+      <div className="flex items-center gap-3 px-6 py-4 max-sm:px-4">
+        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-wash-2 text-ink-2"><MessageCircle className="h-5 w-5" /></span>
+        <span className="min-w-0 flex-1"><span className="block text-[0.9375rem] font-semibold text-ink">WhatsApp</span><span className="block text-[0.8125rem] text-muted">You press send. Nothing to set up.</span></span>
+        {REAL.cloud && REAL.admin && (
+          <Menu align="end" width={250} trigger={<button type="button" aria-label="More for WhatsApp" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2')} data-wa-more><MoreHorizontal /></button>}>
+            <MenuItem icon={<Link2 className="h-4 w-4" />} onSelect={connect} data-wa-soft>Connect a number</MenuItem>
+          </Menu>
+        )}
+      </div>
+      <p className="m-0 border-t border-line-2 px-6 py-4 text-[0.9375rem] leading-relaxed text-ink-2 max-sm:px-4" data-wa-hand-words>Tile OS writes the message and opens his chat. You press send there, from your own phone or computer. When he accepts or approves on our page, it shows here by itself.</p>
+    </Card></div>
+  )
+}
+function Connected() {
   const s = useStore(), forms = useWaForms()
   const [st, setSt] = React.useState<Awaited<ReturnType<NonNullable<typeof REAL.waSetup>>> | null>(null)
   const [con, setCon] = React.useState<Con | 'busy' | null>(null), [more, setMore] = React.useState<'' | 'steps' | 'words' | 'try'>('')
   React.useEffect(() => { if (REAL.waSetup) void REAL.waSetup().then(setSt).catch((e) => setSt({ ok: false, why: e?.message || 'Couldn’t check' })); void loadForms() }, [])
   const connect = () => { if (!REAL.waConnect || con === 'busy') return; setCon('busy'); void REAL.waConnect().then(setCon).catch((e) => setCon({ ok: false, why: e?.message || 'Couldn’t reach Tile OS’s server' })) }
+  const stop = () => s.commit((x) => { delete x.rules.waSoft }, 'WhatsApp goes by hand', { sub: 'Tile OS writes it and opens his chat. You press send.', undo: false })
   const admin = !!REAL.admin, key = !!st && st.ok && st.key, now = con && con !== 'busy' ? con : null
   /* it works: a message has come through it, or Connect just said so */
   const phone = (now?.ok && now.numbers.find((n) => n.linked)?.phone) || officePhone(s), on = !!phone && (st === null || key)
@@ -65,8 +92,10 @@ export function WhatsAppCard() {
             <MenuItem icon={<FlaskConical className="h-4 w-4" />} onSelect={() => setMore('try')} data-wa-see-try>Try a message</MenuItem>
             <MenuSep />
             <MenuItem icon={<Link2 className="h-4 w-4" />} onSelect={() => setMore('steps')} data-wa-see-steps>How it’s connected</MenuItem>
+            <MenuItem icon={<Hand className="h-4 w-4" />} onSelect={stop} data-wa-stop>Send by hand again</MenuItem>
           </Menu>
         )}
+        {REAL.cloud && admin && !on && <Button size="sm" onClick={stop} data-wa-stop>Send by hand</Button>}
       </div>
       {!REAL.cloud ? <p className="m-0 border-t border-line-2 px-6 py-4 text-[0.9375rem] text-muted max-sm:px-4">In the real app (signed in), this is where WhatsApp is connected.</p>
         : !on ? <div className="border-t border-line-2 px-6 py-5 max-sm:px-4"><Steps st={st} has={key} con={con} connect={connect} /></div>

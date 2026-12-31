@@ -9,7 +9,7 @@ export const Route = createFileRoute("/v/$token")({
     handlers: {
       GET: async ({ request }) => {
         const { visitPage } = await import("@/lib/visit.server");
-        return visitPage(tokenOf(request));
+        return visitPage(tokenOf(request), Number(new URL(request.url).searchParams.get("look")) || 0);
       },
     },
   },

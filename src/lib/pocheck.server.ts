@@ -8,7 +8,7 @@
  * The office's app does the rest when it's open (the to-dos, the project's history, QuickBooks: features/pocheck, poask). */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { renderCheck } from "./checkpage";
-import { renderAsk, renderNoPO, withChanges, NO_REASONS } from "./popage";
+import { oneMoment, renderAsk, renderNoPO, withChanges, NO_REASONS } from "./popage";
 import { briefOf, briefWords, cash, changesOf, diffOf, linesFrom, stampOf, sumOf, type Line } from "./poline";
 import { firstName } from "./pushwords";
 import { PEOPLE } from "@/tileos/data/model";
@@ -103,25 +103,25 @@ const known = (key?: string) => (PEOPLE as Record<string, { short?: string } | u
 const firstOf = (who: any, key?: string) => firstName(who, known(key) || key) || "the installer";
 const get = (io: Io, c: string, id: string) => io.read(c, id).then((r) => r?.data ?? null);
 
-export async function openedPage(token: string, q: { changed?: boolean; failed?: boolean; /** (Dec 29) not a chat app looking at the link */ person?: boolean } = {}, given?: Io): Promise<Response> {
+export async function openedPage(token: string, q: { changed?: boolean; failed?: boolean; /** (Dec 29) not a chat app looking at the link */ person?: boolean; /** (Dec 30) how many times it looked for it */ look?: number } = {}, given?: Io): Promise<Response> {
   try {
     const x = openedBy(token);
     if (!x) return page(renderNoPO(), 404);
     const io = given || (await real());
     if (x.t === "check") {
       const row = await io.read("ipos", x.id), p = row?.data, c = p?.check;
-      if (!c) return page(renderNoPO("This PO isn’t waiting for you anymore."), 404);
+      if (!c) return page((!(p && p.status !== "Draft") && oneMoment(q.look)) || renderNoPO("This PO isn’t waiting for you anymore."), 404);
       /* (Dec 29, 13:07, Jacob: "David said he didn't get a PO") he has it, for sure: his page was opened. The office sees when */
       if (q.person && !c.seen && c.ok === undefined) await io.write("ipos", x.id, { ...p, check: { ...c, seen: io.now().toISOString() } }, row!.updated_at).catch(() => false);
       const [job, rooms, prep, who, hand] = await Promise.all([get(io, "jobs", p.jobId), get(io, "rooms", p.jobId), get(io, "prep", p.jobId), get(io, "team", p.crew), io.hand?.().catch(() => true)]);
       return page(renderCheck({
         name: String(c.who || "there"), to: firstOf(who, p.crew), from: String(c.from || "the office"), id: String(p.id), job: String(job?.name || "A job"), address: siteAt(job), start: day(prep?.targetISO),
-        lines: c.lines || p.lines || [], rooms: roomsAt(rooms), sold: Number(c.sold) || undefined, est: c.est, limit: Number(c.limit) || undefined, also: c.also, change: !!c.lines, hand,
+        lines: c.lines || p.lines || [], rooms: roomsAt(rooms), sold: Number(c.sold) || undefined, est: c.est, limit: Number(c.limit) || undefined, also: c.also, change: !!c.lines, hand: !!hand && !!who?.phone,
         said: c.ok === undefined ? undefined : { ok: !!c.ok, day: day(c.said), note: c.note, changed: c.changed, before: Number(c.before) || undefined, out: !c.ok && p.status !== "Draft" && !c.lines, left: !!c.ok && p.status === "Sent" && !!p.own && !p.mine && !p.by?.length && !p.seen }, gone: c.ok === undefined && p.status !== "Draft" && !c.lines,
       }, q));
     }
     const a = await get(io, "asks", x.id), me = (a?.list || []).find((l: any) => l.crew === x.crew);
-    if (!a || !me) return page(renderNoPO("This isn’t open anymore. Ask the office."), 404);
+    if (!a || !me) return page(oneMoment(q.look) || renderNoPO("This isn’t open anymore. Ask the office."), 404);
     const [job, rooms, prep, who] = await Promise.all([get(io, "jobs", a.jobId), get(io, "rooms", a.jobId), get(io, "prep", a.jobId), get(io, "team", x.crew)]);
     return page(renderAsk({
       name: firstName(who, known(x.crew)) || "there", job: String(job?.name || "A job"), address: siteAt(job), start: day(prep?.targetISO), lines: me.lines || [], rooms: roomsAt(rooms),
@@ -166,7 +166,7 @@ async function checked(io: Io, id: string, f: Form): Promise<Said> {
     const send = f.do === "send", again = !!c.lines;
     const check = { ...c, ok: send, said: at, ...(changed.length ? { changed, before: sumOf(had) } : { changed: undefined, before: undefined }), ...(note && !send ? { note } : {}), done: undefined, lines: send ? undefined : c.lines ? next : undefined };
     /* (Dec 30) by hand: he approves it, and the office sends it on */
-    const hand = send && !!(await io.hand?.().catch(() => true));
+    const hand = send && !!who?.phone && !!(await io.hand?.().catch(() => true));
     const log = [...(p.log || []), { date: day(now), who: c.key || "system", text: `${c.who} ${send ? (hand ? "approved it" : `sent it to ${to}`) : "sent it back"}${changed.length ? `. He changed: ${changed.join(". ")}` : ""}${note && !send ? `. “${note}”` : ""}` }];
     const data = send
       ? { ...p, lines: next, check, log, status: "Sent", date: day(now), missed: undefined, ...(again ? { rev: (Number(p.rev) || 1) + 1 } : {}) }

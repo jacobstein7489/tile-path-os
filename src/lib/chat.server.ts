@@ -89,9 +89,9 @@ async function fromWa(id: string): Promise<any> {
   const all = filesOf(w), seen = all.filter((f) => isPic(f.type) || isVid(f.type)), paper = all.find((f) => !isPic(f.type) && !isVid(f.type) && !/^audio/.test(f.type));
   return { jobId: n.jobId, who: who.data?.key || who.id, at: w.at, text: w.heard || w.body || "", media: seen.map((f) => ({ id: f.path, kind: isVid(f.type) ? "video" : "photo" })), ...(paper ? { file: { id: paper.path } } : {}), left: Math.max(0, (w.media?.length || 0) - all.length), own: new Map(all.map((f) => [f.path, { path: f.path, name: f.name || f.path.split("/").pop(), type: f.type }])) };
 }
-export async function chatPage(at: { jobId: string; id: string }): Promise<Response> {
+export async function chatPage(at: { jobId: string; id: string }, look = 0): Promise<Response> {
   const [m, job] = await Promise.all([at.id.startsWith("wa-") ? fromWa(at.id) : one("chat", at.id), one("jobs", at.jobId)]);
-  if (!m || m.jobId !== at.jobId) return page(renderVisitNone("It isn’t here yet. Open it again in a minute."), 404);
+  if (!m || m.jobId !== at.jobId) return page((!m && (await import("./popage")).oneMoment(look)) || renderVisitNone("It isn’t here yet. Open it again in a minute."), 404);
   if (m.deleted) return page(renderVisitNone("This message was taken back."), 410);
   const want: { id: string; kind?: string }[] = Array.isArray(m.media) ? m.media : [], ids = [...want.map((x) => String(x.id)), ...(m.file?.id ? [String(m.file.id)] : [])];
   const { data: rows } = ids.length && !m.own ? await db().from(T).select("id,data").eq("collection", "files").in("id", ids.slice(0, 60)) : { data: [] };

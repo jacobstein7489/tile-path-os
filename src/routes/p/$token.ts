@@ -13,7 +13,7 @@ export const Route = createFileRoute("/p/$token")({
         /* (Dec 28) asked before a link goes out: these pages are on the published site (lib/po pagesLive) */
         if (token === "ready") { const { PAGES } = await import("@/lib/poline"); return new Response(PAGES, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }); }
         /* (Dec 29) opened by a person, not by WhatsApp drawing the link's little picture: the PO says when */
-        const q = { changed: u.has("changed"), failed: u.has("failed"), person: !/bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|slack|skype|google|bing|curl|headless/i.test(request.headers.get("user-agent") || "bot") };
+        const q = { changed: u.has("changed"), failed: u.has("failed"), look: Number(u.get("look")) || 0, person: !/bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|slack|skype|google|bing|curl|headless/i.test(request.headers.get("user-agent") || "bot") };
         if (/^[ac]\./.test(token)) { const { openedPage } = await import("@/lib/pocheck.server"); return openedPage(token, q); }
         const { poPage } = await import("@/lib/po.server");
         return poPage(token, q);

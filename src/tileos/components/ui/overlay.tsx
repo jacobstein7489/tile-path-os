@@ -277,7 +277,7 @@ function ModalWin({
               {header && <div className="shrink-0">{header}</div>}
               <div className={cn(bodyClass ?? 'px-6 pb-5 pt-4')}>{children}</div>
             </div>
-            {footer && <div className="flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 [&>button]:rounded-full sm:[&>button]:h-9 sm:[&>button]:px-4" data-modal-footer>{footer}</div>}
+            {footer && <div className="flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 [&>button]:rounded-full sm:[&>button]:h-9 sm:[&>button]:px-4 [&_a[data-variant]]:rounded-full sm:[&_a[data-variant]]:h-9 sm:[&_a[data-variant]]:px-4" data-modal-footer>{footer}</div>}
           </>
         )}
       </div>,
@@ -388,7 +388,7 @@ function ModalWin({
             )}
             {/* the bottom bar — the same on every window: a hairline over it, and every button a real button (the main
                 one blue, the others white with a thin edge — never gray words) */}
-            {footer && !card && <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 [&>button]:rounded-full sm:[&>button]:h-9 sm:[&>button]:px-4 [&>div>button[data-variant]]:rounded-full sm:[&>div>button[data-variant]]:h-9 sm:[&>div>button[data-variant]]:px-4 max-sm:flex-wrap [&_button[data-variant=ghost]]:bg-wash-2 [&_button[data-variant=ghost]]:text-ink [&_button[data-variant=ghost]:hover]:bg-wash-3 max-sm:items-stretch max-sm:gap-2 max-sm:px-4 max-sm:pb-[calc(0.875rem+env(safe-area-inset-bottom,0))] max-sm:pt-3 max-sm:[&>span]:w-full max-sm:[&>span]:text-[0.78125rem] max-sm:[&>button]:ml-0 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-0 max-sm:[&>button]:min-w-fit max-sm:[&>button]:px-3 max-sm:[&>button]:gap-1.5 max-sm:[&>div[aria-hidden]:empty]:hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:py-2 max-sm:[&>button]:text-center max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:order-last max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:basis-full", footerClass)} data-modal-footer>{footer}</div>}
+            {footer && !card && <div className={cn("flex shrink-0 items-center gap-2.5 border-t border-line-2 bg-white px-6 py-4 [&>button]:rounded-full sm:[&>button]:h-9 sm:[&>button]:px-4 [&_a[data-variant]]:rounded-full sm:[&_a[data-variant]]:h-9 sm:[&_a[data-variant]]:px-4 [&>div>button[data-variant]]:rounded-full sm:[&>div>button[data-variant]]:h-9 sm:[&>div>button[data-variant]]:px-4 max-sm:flex-wrap [&_button[data-variant=ghost]]:bg-wash-2 [&_button[data-variant=ghost]]:text-ink [&_button[data-variant=ghost]:hover]:bg-wash-3 max-sm:items-stretch max-sm:gap-2 max-sm:px-4 max-sm:pb-[calc(0.875rem+env(safe-area-inset-bottom,0))] max-sm:pt-3 max-sm:[&>span]:w-full max-sm:[&>span]:text-[0.78125rem] max-sm:[&>button]:ml-0 max-sm:[&>button]:h-auto max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1 max-sm:[&>button]:basis-0 max-sm:[&>button]:min-w-fit max-sm:[&>button]:px-3 max-sm:[&>button]:gap-1.5 max-sm:[&>div[aria-hidden]:empty]:hidden max-sm:[&>button]:whitespace-normal max-sm:[&>button]:py-2 max-sm:[&>button]:text-center max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:order-last max-sm:[&:has(>button:nth-of-type(3))>button[data-variant=primary]]:basis-full", footerClass)} data-modal-footer>{footer}</div>}
             </div>
           </Dialog.Content>
         </div>

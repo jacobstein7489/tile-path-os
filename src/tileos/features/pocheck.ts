@@ -10,6 +10,7 @@ import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import type { IPO, IPOCheck, IPOLine } from '@/tileos/data/field'
 import { ipoTotal, LABOR_LINE, soldOf } from './poratio'
 import { livePOs, putOn } from './flows2'
+import { phoneOf } from './ordered'
 import { floorsOn, poFromEstimates, sameWork } from './poest'
 import { besideOf, keyed } from './podraft'
 import { qbEstimatesKept } from './qbscope'
@@ -37,8 +38,8 @@ export function checkerOf(s: Pick<Store, 'rules' | 'team'>): Checker {
 export const looksItOver = (s: Pick<Store, 'rules' | 'team'>) => checkerOf(s).name
 export const setCheck = (o: Partial<NonNullable<Store['rules']['poCheck']>>) => S().commit((s) => { s.rules.poCheck = { ...keptOf(s.rules.poCheck), ...('name' in o ? { picked: true } : {}), ...o } }, undefined, { undo: false })
 /** what happens once he approves it: by itself, or (Dec 30, WhatsApp goes by hand: lib/wahand) it's sent on from here */
-export const sendsOn = (s: Pick<Store, 'rules'>) => byHand(s.rules) && !(s.rules.poWay?.noWa && !s.rules.poWay.noMail)
-export const thenWords = (s: Pick<Store, 'rules'>, to: string) => (sendsOn(s) ? `you send it to ${to}` : `it goes to ${to} by itself`)
+export const sendsOn = (s: Pick<Store, 'rules' | 'team'>, crew: PersonKey) => byHand(s.rules) && !(s.rules.poWay?.noWa && !s.rules.poWay.noMail) && !!phoneOf(s, crew)
+export const thenWords = (s: Pick<Store, 'rules' | 'team'>, crew: PersonKey) => (sendsOn(s, crew) ? `you send it to ${PEOPLE[crew].short}` : `it goes to ${PEOPLE[crew].short} by itself`)
 /** he has it now */
 export const withHim = (p: IPO) => !!p.check && p.check.ok === undefined && (p.status === 'Draft' || !!p.check.lines)
 /** he sent it back, and it's still to fix */
@@ -87,7 +88,7 @@ export function sendToCheck(ipoId: string, lines?: IPOLine[], /** the estimates 
     closeTasks(s, waiting(s, p.id), `With ${c.name}`)
     newTask(s, { jobId: p.jobId, title: `${c.name} to approve ${to}’s PO · ${s.jobs[p.jobId]?.name}`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: c.name, followUp: 'Tomorrow', tone: 'info', where: p.id, action: { label: 'Open PO', kind: 'ipo:' + p.id } })
     addHist(s, p.jobId, { who: me, kind: 'schedule', title: `${p.id} sent to ${c.name} to approve · ${fmtMoney(sum(lines || p.lines))}`, ref: { t: 'ipo', id: p.id } })
-  }, `${REAL.cloud ? 'Sending it' : 'Sent'} to ${c.name}`, { close: true, going: !!REAL.cloud, sub: `Once he approves it, ${thenWords(s0, to)}.` })
+  }, `${REAL.cloud ? 'Sending it' : 'Sent'} to ${c.name}`, { close: true, going: !!REAL.cloud, sub: `Once he approves it, ${thenWords(s0, p0.crew)}.` })
   keepFloors(ipoId)
   void deliverCheck(ipoId)
 }
@@ -101,7 +102,7 @@ export async function pagesReady(): Promise<boolean> {
 export const NOT_LIVE = 'Tile OS has to be published first'
 /** the real app: on WhatsApp and by email, with his page */
 export async function deliverCheck(ipoId: string): Promise<void> {
-  const s = S(), p = s.ipos.find((x) => x.id === ipoId)
+  const s = S(), p = s.ipos.find((x) => x.id === ipoId), here = wasOpened({ t: 'check', id: ipoId })
   if (!p?.check || !REAL.cloud) return
   const c = checkerOf(s), job = s.jobs[p.jobId]?.name || 'a job', lines = p.check.lines || p.lines
   const way = s.rules.poCheck || {}, wa = !way.noWa || !!way.noMail, mail = !way.noMail || !!way.noWa
@@ -110,14 +111,14 @@ export async function deliverCheck(ipoId: string): Promise<void> {
   const did: string[] = [], bad: string[] = []
   let own = false
   if (link && wa && c.phone) {
-    const r: { ok: boolean; own?: boolean; why?: string } = wasOpened({ t: 'check', id: p.id }) ? { ok: true } : await sendPage({ phone: c.phone, name: c.name, project: job, ...goes!, link, jobId: p.jobId })
+    const r: { ok: boolean; own?: boolean; why?: string } = here ? { ok: true } : await sendPage({ phone: c.phone, name: c.name, project: job, ...goes!, link, jobId: p.jobId })
     own = !!r.own
     if (r.ok) did.push('WhatsApp'); else bad.push(`WhatsApp: ${r.why}`)
   } else if (wa && !c.phone) bad.push('no phone number')
   if (link && mail && c.email) { if (await emailWork([c.email], goes!.mail)) did.push('email'); else bad.push('the email didn’t go') } else if (mail && !wa && !c.email) bad.push('no email')
   S().commit((st) => { const x = st.ipos.find((y) => y.id === ipoId); if (x?.check) { x.check.by = did.length ? did : undefined; x.check.missed = did.length || own ? undefined : bad.join(', ') || 'not sent'; if (own) x.check.own = true; else delete x.check.own; if (did.length || !own) x.log.push({ date: NOW, time: clockNow(), who: 'system', text: did.length ? `Sent to ${c.name} by ${did.join(' and ')}` : `It didn’t reach ${c.name}: ${bad.join(', ')}` }) } }, undefined, { undo: false })
   if (own) askOwn([{ name: c.name, phone: c.phone!, text: goes!.text, mark: { t: 'check', id: p.id } }])
-  else if (did.length) popDone({ title: `Sent to ${c.name} by ${did.join(' and ')}`, sub: `Once he approves it, ${thenWords(s, PEOPLE[p.crew].short)}.` })
+  else if (did.length) popDone({ title: `Sent to ${c.name} by ${did.join(' and ')}`, sub: `Once he approves it, ${thenWords(s, p.crew)}.` })
   else showPop({ title: `It didn’t reach ${c.name}`, sub: `${bad.join('. ')}. Add his number or his email on the PO, then send it again.`, tone: 'warn' })
 }
 

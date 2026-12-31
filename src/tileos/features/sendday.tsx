@@ -27,7 +27,7 @@ import { PoShell } from './poview'
 import { isEmail, isPhone } from './reach'
 import { andList, shareUpdate, updatePeople } from './updateout'
 import { sendPage } from './wachat'
-import { askOwn, handNow, SendButton, useHand, useReady, wasOpened, type OwnMsg } from './ownwa'
+import { askOwn, SendButton, useHand, useReady, wasOpened, type OwnMsg } from './ownwa'
 
 const S = () => useStore.getState()
 const setTo = (o: Partial<NonNullable<Store['rules']['dayTo']>>) => S().commit((s) => { s.rules.dayTo = { ...(s.rules.dayTo || {}), ...o } }, undefined, { undo: false })
@@ -45,13 +45,13 @@ export function dayGoes(s: Store, day: string, rows: DayRow[], first: string, li
 }
 /** out it goes: to him, then each contractor his own job. What didn't go says why; own: what goes from his own WhatsApp */
 async function send(day: string, rows: DayRow[], on: Record<Way, boolean>, theirs: string[]): Promise<{ why?: string; own: OwnMsg[] }> {
-  const s = S(), to = dayTo(s), ids = rows.map((r) => r.job.id), from = PEOPLE[meOf(s.role)]?.short || 'the office', by: string[] = [], bad: string[] = [], own: OwnMsg[] = []
+  const s = S(), to = dayTo(s), ids = rows.map((r) => r.job.id), from = PEOPLE[meOf(s.role)]?.short || 'the office', by: string[] = [], bad: string[] = [], own: OwnMsg[] = [], here = wasOpened({ t: 'day', day, ids })
   if (REAL.cloud) {
     if (!(await pagesReady())) return { why: 'Publish Tile OS first, then send it', own }
     const link = REAL.dayLink ? await REAL.dayLink(day, ids, from) : null
     if (!link) return { why: 'The page couldn’t be made just now. Try again in a minute', own }
     const goes = dayGoes(s, day, rows, to.name, link)
-    if (on.wa && to.phone) { const r: { ok: boolean; own?: boolean; why?: string } = wasOpened({ t: 'day', day, ids }) ? { ok: true } : await sendPage({ phone: to.phone, name: to.name, project: goes.project, text: goes.text, form: 'update', link }); if (r.ok) by.push('WhatsApp'); else if (r.own) own.push({ name: to.name, phone: to.phone, text: goes.text, mark: { t: 'day', day, ids } }); else bad.push(`WhatsApp: ${r.why}`) }
+    if (on.wa && to.phone) { const r: { ok: boolean; own?: boolean; why?: string } = here ? { ok: true } : await sendPage({ phone: to.phone, name: to.name, project: goes.project, text: goes.text, form: 'update', link }); if (r.ok) by.push('WhatsApp'); else if (r.own) own.push({ name: to.name, phone: to.phone, text: goes.text, mark: { t: 'day', day, ids } }); else bad.push(`WhatsApp: ${r.why}`) }
     if (on.mail && to.email) { const r = await mailOut({ to: [to.email], subject: goes.mail.subject, html: goes.mail.html, text: goes.plain, attachments: goes.pics }, s); if (r.ok) by.push('email'); else bad.push(`Email: ${r.why}`) }
     if (!by.length && !own.length) return { why: bad.join('. ') || 'It didn’t go', own }
   } else by.push(...(on.wa ? ['WhatsApp'] : []), ...(on.mail ? ['email'] : []))

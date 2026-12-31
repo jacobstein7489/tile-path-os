@@ -20,7 +20,7 @@ import { answerIPO } from './flows2'
 
 export async function deliverIPO(ipoId: string): Promise<void> {
   keepFloors(ipoId)
-  const s = useStore.getState()
+  const s = useStore.getState(), here = wasOpened({ t: 'po', id: ipoId })
   const p = s.ipos.find((x) => x.id === ipoId)
   if (!p || !REAL.cloud) return
   const first = PEOPLE[p.crew]?.short || 'there'
@@ -35,7 +35,7 @@ export async function deliverIPO(ipoId: string): Promise<void> {
   let own = false
   if (link && wa && phone) {
     /* the press opened his chat, written, or the small window does */
-    const r: { ok: boolean; own?: boolean; why?: string } = wasOpened({ t: 'po', id: p.id }) ? { ok: true } : await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, ...poGoes(s, p, link), link, jobId: p.jobId })
+    const r: { ok: boolean; own?: boolean; why?: string } = here ? { ok: true } : await sendPage({ phone, name: PEOPLE[p.crew]?.name || first, project: job, ...poGoes(s, p, link), link, jobId: p.jobId })
     own = !!r.own
     if (r.ok) did.push('WhatsApp')
     else bad.push(`WhatsApp: ${r.why}`)

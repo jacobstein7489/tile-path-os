@@ -21,12 +21,14 @@ import { useFileSrc } from '@/tileos/lib/mediasrc'
 import { canRecord } from '@/tileos/lib/reccan'
 import { copyText } from '@/tileos/lib/share'
 import { AUTO_CAP, Voice, dayOfMs, dayWord, msgGist } from './messages'
-import { addToTray, andNames, audNow, audsOf, emptyTray, first, freshAud, fromMine, gotOf, linesOf, onHisWa, outOf, partOf, passOn, peopleOn, pickAud, reactTo, readJob, say, sayMail, sendOut, takeDown, takeFromTray, THUMBS, useTray, whoSaid, written, type Att, type Aud, type Line } from './jobchat'
+import { addToTray, andNames, audNow, audsOf, emptyTray, first, freshAud, fromMine, gotOf, linesOf, onHisWa, onJob, outOf, partOf, passOn, peopleOn, pickAud, reactTo, readJob, say, sayMail, sendOut, takeDown, takeFromTray, THUMBS, useTray, whoSaid, written, type Att, type Aud, type Line } from './jobchat'
 import { Waiting } from './chatatt'
 import { answerTo, bareSubject, gistOf, mailOut, mailPrivate, partOfMail, talkOf, whoSays, type Mail } from './mails'
 import { MailFace, MailFiles, MailGot, MailWhich, MailWords } from './mailview'
 import { callName } from '@/lib/mailjob'
 import { canWrite, waWords, WaFace } from './wachat'
+import { goOwn, ownLink, useHand } from './ownwa'
+import { byHand } from '@/lib/wahand'
 import { whoByPhone } from './wain'
 import { WaFiles, seen as shownFiles } from './wamedia'
 import { choicesFor, putInJob } from './wafiles'
@@ -298,18 +300,18 @@ function Under({ l, w, jobId, last, run, readBy }: { l: Line; w: Whose; jobId: s
     return last || readBy?.length || (run && more.length) ? <div className={cn(LOW, 'flex items-center gap-1')} data-chat-us><Lock className="h-3 w-3 shrink-0" />{['Only us', ...more].join(' · ')}</div> : null
   }
   if (w.side !== 'out' || !m.to?.length) return null
-  const got = gotOf(s, m), bad = got.filter((x) => x.bad), good = got.filter((x) => !x.bad)
+  const hand = byHand(s.rules), got = gotOf(s, m), bad = got.filter((x) => x.bad), good = got.filter((x) => !x.bad)
   const words = Array.from(new Set(good.map((x) => x.word)))
   const act = async (f: () => Promise<unknown>) => { setBusy(true); await f().catch(() => undefined); setBusy(false) }
   return (
     <>
       {good.length > 0 && (last || !!bad.length || words.includes('Sending')) && <div className={LOW} data-chat-to>{words.length === 1 ? [`To ${good.map((x) => x.name).join(' and ')}`, words[0]].filter(Boolean).join(' · ') : good.map((x) => `To ${x.name} · ${x.word}`).join(', ')}</div>}
       {bad.length > 0 && (
-        <div className={cn(LOW, 'text-right text-bad-600')} data-chat-missed>
-          {bad.map((x) => x.name).join(' and ')} {bad.length > 1 ? 'don’t' : 'doesn’t'} have it yet. {bad[0].bad}{/[.!?]$/.test(bad[0].bad || '') ? '' : '.'}
+        <div className={cn(LOW, 'text-right', hand ? 'text-ink-2' : 'text-bad-600')} data-chat-missed>
+          {hand ? <>Not sent to {bad.map((x) => x.name).join(' and ')} yet.</> : <>{bad.map((x) => x.name).join(' and ')} {bad.length > 1 ? 'don’t' : 'doesn’t'} have it yet. {bad[0].bad}{/[.!?]$/.test(bad[0].bad || '') ? '' : '.'}</>}
           <span className="mt-1 flex flex-wrap justify-end gap-2">
-            {!bad.every((x) => x.own) && <Button size="sm" disabled={busy} onClick={() => void act(() => sendOut([m.id]))} data-chat-again>Send again</Button>}
-            <Button size="sm" variant="primary" disabled={busy} onClick={() => void act(() => fromMine(m.id))} data-chat-mine>Send it from my WhatsApp</Button>
+            {!hand && !bad.every((x) => x.own) && <Button size="sm" disabled={busy} onClick={() => void act(() => sendOut([m.id]))} data-chat-again>Send again</Button>}
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void act(() => fromMine(m.id))} data-chat-mine>{hand ? 'Send on WhatsApp' : 'Send it from my WhatsApp'}</Button>
           </span>
         </div>
       )}
@@ -344,17 +346,20 @@ function Box({ jobId, outside, replyTo, onReplied }: { jobId: string; outside?: 
   /* (as tall as what's in it) */
   React.useLayoutEffect(() => { const el = area.current; if (!el) return; el.style.height = '0px'; el.style.height = `${Math.min(168, el.scrollHeight)}px` }, [text])
   /* more than a day since they wrote, and nothing Meta approved to write first with: it goes from our own phone. Said before, not after */
-  const late = mail ? [] : aud.to.filter((x) => !canWrite(s, x.p)), known = useWaForms((x) => !!x.forms), ready = useFormReady('update')
+  /* (Dec 30) WhatsApp goes by hand (lib/wahand): the arrow opens his chat with it written. Something added, or two of them: the small window */
+  const hand = useHand(), one = hand && !mail && !outside && aud.to.length === 1 && !tray.length ? aud.to[0] : undefined
+  const late = mail || hand ? [] : aud.to.filter((x) => !canWrite(s, x.p)), known = useWaForms((x) => !!x.forms), ready = useFormReady('update')
   React.useEffect(() => { if (late.length) void loadForms() }, [late.length])
   const mine = late.length > 0 && known && !(ready && tray.length > 0)
   const can = !!text.trim() || tray.length > 0
-  const send = () => {
+  const msg = one && text.trim() ? { name: one.name, phone: one.p, text: onJob(s, jobId, text.trim()) } : undefined
+  const send = (opened?: boolean) => {
     if (!can) return
     const atts = tray, words = text
     put(''); emptyTray(jobId); onReplied()
     if (mail) { void sayMail(jobId, mail.th, words, atts); return type() }
     if (!outside) pickAud(jobId, aud.key)
-    void say(jobId, words, { to: outside ? [] : aud.to, reply: replyTo || undefined, atts })
+    void say(jobId, words, { to: outside ? [] : aud.to, reply: replyTo || undefined, atts, opened })
     type()
   }
   const go = cn(ROUND, us && !outside ? 'bg-[#e2b33f] text-[#3d2f08] hover:bg-[#d6a632]' : 'bg-brand-600 text-white hover:bg-brand-700')
@@ -375,11 +380,13 @@ function Box({ jobId, outside, replyTo, onReplied }: { jobId: string; outside?: 
             <input ref={pickRef} type="file" multiple className="hidden" aria-label="Photos, videos and files" onChange={(e) => { const l = Array.from(e.target.files || []); e.target.value = ''; if (l.length) void addToTray(jobId, l) }} data-chat-files />
             <button type="button" onClick={() => pickRef.current?.click()} aria-label="Add a photo, a video or a file" title="Add a photo, a video or a file" className={cn(ROUND, 'text-ink-2 hover:bg-black/[.05]')} data-chat-add><Plus className="h-5 w-5" /></button>
             <textarea ref={area} value={text} rows={1} onChange={(e) => put(e.target.value)} onPaste={(e) => { const l = Array.from(e.clipboardData?.files || []); if (l.length) { e.preventDefault(); void addToTray(jobId, l) } }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing) { e.preventDefault(); send() } if (e.key === 'Escape' && replyTo) { e.stopPropagation(); onReplied() } }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !touch && !e.nativeEvent.isComposing) { e.preventDefault(); if (msg) goOwn(msg); send(!!msg) } if (e.key === 'Escape' && replyTo) { e.stopPropagation(); onReplied() } }}
               aria-label="Message" placeholder={outside ? 'Write to the Cobblestone team' : mail ? `Write to ${mail.to}` : us ? 'Write to the team' : `Write to ${aud.to.length > 1 ? aud.label : first(aud.label)}`} className="scroll-soft min-h-10 min-w-0 flex-1 resize-none bg-transparent px-1 py-[0.5625rem] text-[0.9375rem] leading-snug text-ink outline-none placeholder:text-muted max-sm:min-h-11 max-sm:py-2.5 max-sm:text-[1rem]" data-chat-text />
             {!can && !touch && <Mic bare label="Say it" onText={(t) => put(addSaid(text, t))} className="self-center" />}
-            {can
-              ? <button type="button" onClick={send} aria-label={mail ? `Send to ${mail.to} by email` : us ? 'Send' : `Send to ${aud.label}`} className={go} data-chat-send><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></button>
+            {msg
+              ? <a href={ownLink(msg)} target="_blank" rel="noopener" onClick={() => send(true)} aria-label={`Send to ${aud.label} on WhatsApp`} title="His WhatsApp opens with this written" className={go} data-chat-send data-send-wa><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></a>
+              : can
+              ? <button type="button" onClick={() => send()} aria-label={mail ? `Send to ${mail.to} by email` : us ? 'Send' : `Send to ${aud.label}`} className={go} data-chat-send><ArrowUp className="h-5 w-5" strokeWidth={2.5} /></button>
               : !mail && canRecord() && <button type="button" onClick={() => s.open({ t: 'video', jobId, from: 'Message', chat: true })} aria-label="Film it" title="Film it" className={go} data-chat-film><Video className="h-5 w-5" /></button>}
           </div>
         </div>

@@ -49,11 +49,11 @@ export function LineButton({ n, page, ours }: { n: Notice; page: OurPage; ours: 
 export function poLine(s: Pick<Store, 'notices'>, id: string, kind: 'po' | 'check'): Notice | undefined {
   return s.notices.filter((n) => { const p = n.wa?.echo ? linePage(n).page : null; return p?.kind === kind && p.id === id }).sort((a, b) => Date.parse(b.wa!.at || '') - Date.parse(a.wa!.at || ''))[0]
 }
-/** in a few words, for the PO's own window: "Opened 10:52 AM" (his page), "Read 10:50 AM" (the WhatsApp) */
+/** in a few words, for the PO's own window: "Opened 10:52 AM" (his page), "Sent on WhatsApp 10:50 AM" (by hand), "Read 10:50 AM" */
 export function poGot(s: Pick<Store, 'notices' | 'ipos'>, id: string, kind: 'po' | 'check'): string {
   const p = s.ipos.find((x) => x.id === id), on = kind === 'check' ? p?.check : p, seen = kind === 'check' ? p?.check?.seen : p?.seen?.rev === (p?.rev || 1) ? p?.seen?.at : undefined
   if (seen) return `Opened ${hour(seen)}`
-  if (on?.mine) return `${on.by?.includes('text') ? 'Texted' : 'From your WhatsApp'} ${hour(on.mine)}`
+  if (on?.mine) return `${on.by?.includes('text') ? 'Texted' : 'Sent on WhatsApp'} ${hour(on.mine)}`
   const n = poLine(s, id, kind), at = n?.wa?.state && !n.wa.failed ? ` ${hour(n.wa.stateAt)}` : ''
   return !n ? '' : n.wa!.waiting ? 'Goes when he answers the office' : `${lineState(n)}${at}`.trim()
 }
@@ -108,6 +108,6 @@ export function takeStates() {
       on.by = (on.by || []).filter((x) => x !== 'WhatsApp'); on.own = true
       if (!on.by.length) on.missed = why.replace(/\.$/, '')
     }, undefined, { undo: false })
-    if (!late && w0.by === meOf(s0.role)) showPop({ title: page?.id ? 'It didn’t get there on WhatsApp' : 'A WhatsApp didn’t go', sub: page?.id ? `${why} Open the PO and send it from your own WhatsApp.` : why, tone: 'warn' })
+    if (!late && w0.by === meOf(s0.role)) showPop({ title: page?.id ? 'It didn’t get there on WhatsApp' : 'A WhatsApp didn’t go', sub: page?.id ? `${why} Open the PO and send it again.` : why, tone: 'warn' })
   }
 }

@@ -21,7 +21,7 @@ import { phoneOf } from './mytasks'
 import { siteOf, wakeForPaper } from './steps'
 import { clipNow, dropClip } from './clips'
 import { linePage, lineState } from './waline'
-import { askOwn, type OwnMsg } from './ownwa'
+import { askOwn, handNow, type OwnMsg } from './ownwa'
 import { NOT_LIVE, pagesReady } from './pocheck'
 import { projectFiles } from './wafiles'
 import { isPic, isVid } from '@/lib/wajob'
@@ -196,8 +196,8 @@ export const emptyTray = (jobId: string) => setTray(jobId, () => [])
 
 /* ---------------- sending ---------------- */
 /** in the chat right away; to the contractor or the installer, on WhatsApp. Its videos and photos go up behind it: nobody waits */
-export async function say(jobId: string, text: string, o: { to?: OnIt[]; reply?: Msg['reply']; atts?: Att[] } = {}): Promise<string[]> {
-  const to = (o.to || []).map((x): SentTo => ({ p: x.p, name: x.name, as: x.as })), atts = o.atts || [], ids: string[] = []
+export async function say(jobId: string, text: string, o: { to?: OnIt[]; reply?: Msg['reply']; atts?: Att[]; /** (Dec 30) the press that sent it opened his WhatsApp, with it written */ opened?: boolean } = {}): Promise<string[]> {
+  const to = (o.to || []).map((x): SentTo => ({ p: x.p, name: x.name, as: x.as, ...(o.opened ? { mine: new Date().toISOString() } : {}) })), atts = o.atts || [], ids: string[] = []
   /* the ones this phone couldn't keep by itself (the preview, no room on it): kept now, the old way */
   const kept = new Map<string, string>()
   for (const a of atts.filter((x) => !x.id)) { const { recs } = await keepFiles(jobId, [a.f], a.kind === 'file' ? 'other' : 'photo', { from: 'Message', quiet: true, hist: false }); if (recs[0]) kept.set(a.key, recs[0].id) }
@@ -248,7 +248,9 @@ export async function sendOut(ids: string[]): Promise<void> {
     const words = m.text || whatOf(m), see = m.media?.length || m.file ? seeWords(m) : undefined
     /* its page isn't on the published site yet: his link would open nothing */
     if (see && !(await pagesReady())) { change(m.jobId, id, (y) => { y.to?.forEach((t) => { if (left.some((l) => l.p === t.p)) t.why = NOT_LIVE }) }); continue }
-    const r = REAL.chatSend
+    /* (Dec 30) WhatsApp goes by hand (lib/wahand): his chat opens, written; the page with what's in it has its link */
+    const r = handNow() ? { ok: true as const, link: (see && (await REAL.chatLink?.(m.jobId, id).catch(() => null))) || '', got: Object.fromEntries(left.map((x) => [x.p, { ok: false as const, own: true, why: 'Not sent yet' }])) }
+      : REAL.chatSend
       ? await REAL.chatSend({ jobId: m.jobId, id, job: job.name, by: m.who, from: PEOPLE[m.who]?.short || 'Cobblestone', words, ...(see ? { see } : {}), to: left.map((x) => ({ p: x.p, name: x.name })) }).catch(() => null)
       : { ok: true as const, link: '', got: Object.fromEntries(left.map((x) => [x.p, { ok: false as const, why: 'It goes out once Tile OS is published' }])) }
     /* (no signal: it stays "Sending", and goes when the signal is back) */
@@ -268,10 +270,12 @@ export async function sendOut(ids: string[]): Promise<void> {
   }
   askOwn(own)
 }
+/** his words, with the job they're about in front */
+export const onJob = (s: Pick<Store, 'jobs'>, jobId: string, words: string) => `${s.jobs[jobId]?.name || 'Your job'}: ${words}`
 /** the same, for his own WhatsApp: the job, the words and the page */
 export function ownText(s: Store, id: string, t: Pick<SentTo, 'p' | 'name'>, link: string): OwnMsg {
   const m = s.chat.find((x) => x.id === id)!, see = m.media?.length || m.file ? seeWords(m) : ''
-  return { name: t.name, phone: t.p, text: [`${s.jobs[m.jobId]?.name || 'Your job'}: ${m.text || whatOf(m)}`, see && link ? `${see}: ${link}` : ''].filter(Boolean).join('\n\n'), mark: { t: 'chat', id, p: t.p } }
+  return { name: t.name, phone: t.p, text: [onJob(s, m.jobId, m.text || whatOf(m)), see && link ? `${see}: ${link}` : ''].filter(Boolean).join('\n\n'), mark: { t: 'chat', id, p: t.p } }
 }
 /** from his own WhatsApp instead: its page is asked for again */
 export async function fromMine(id: string): Promise<void> {
@@ -286,7 +290,7 @@ const failedOn = (s: Pick<Store, 'notices'>, id: string, p: string) => !!s.notic
 export function gotOf(s: Pick<Store, 'notices'>, m: Msg & Partial<ChatMsg>): { name: string; as: SentTo['as']; word: string; bad?: string; own?: boolean }[] {
   return (m.to || []).map((t) => {
     const n = s.notices.find((x) => x.id === lineId(m.id, t.p)), name = first(t.name)
-    if (t.mine) return { name, as: t.as, word: `From ${PEOPLE[m.who]?.short || 'us'}’s WhatsApp` }
+    if (t.mine) return { name, as: t.as, word: 'Sent on WhatsApp' }
     if (n?.wa?.failed || t.why) return { name, as: t.as, word: '', bad: n?.wa?.failed || t.why, own: t.own }
     if (n) return { name, as: t.as, word: lineState(n) || 'Sent' }
     /* (nothing came back in three minutes: said, with the button) */
@@ -298,7 +302,8 @@ export function gotOf(s: Pick<Store, 'notices'>, m: Msg & Partial<ChatMsg>): { n
  *  that it may not be true anymore: it says it didn't go, and whoever wrote it decides */
 export function sendLeft() {
   const s = S(), me = meOf(s.role), day = Date.now() - 2 * 3600_000
-  if (!REAL.chatSend) return
+  /* (by hand, nothing goes later by itself: what wasn't sent says so, with its button) */
+  if (!REAL.chatSend || handNow()) return
   const ids = s.chat.filter((m) => m.who === me && Date.parse(m.at) > day && !m.deleted && m.to?.some((t) => !t.went && !t.mine && !t.why && !s.notices.some((x) => x.id === lineId(m.id, t.p)))).map((m) => m.id)
   if (ids.length) void sendOut(ids)
 }
@@ -366,8 +371,10 @@ export function audNow(jobId: string, auds: Aud[]): Aud {
 }
 /** opened again, a while after: between us */
 export const freshAud = (jobId: string) => { const x = PICKED.get(jobId); if (x && Date.now() - x.at > 10 * 60_000) PICKED.delete(jobId) }
-/** his WhatsApp: the job's chat, on him. Someone who isn't on the job's chat (a designer, a store): his own, on this phone */
+/** his WhatsApp. (Dec 30) by hand (lib/wahand): his own chat, on this phone. Sent by Tile OS: the job's chat, on him, and someone who
+ *  isn't on it (a designer, a store) in his own */
 export function goWhatsApp(jobId: string, phone: string) {
+  if (handNow()) return openWhatsAppTo(phone, '')
   const s = useStore.getState(), p = ten(phone), aud = audsOf(s, jobId).find((a) => a.as !== 'us' && a.to.length === 1 && a.to[0].p === p)
   if (aud) { pickAud(jobId, aud.key); s.open({ t: 'chat', jobId }) } else openWhatsAppTo(phone, '')
 }

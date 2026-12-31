@@ -90,21 +90,27 @@ function fits({ mark: k }: OwnMsg): boolean {
   const p = S().ipos.find((x) => x.id === k.id)
   return !!p && (k.t === 'check' ? !!p.check && p.check.ok === undefined : p.status === 'Sent') && (!k.jobId || k.jobId === p.jobId) && (!k.crew || k.crew === p.crew)
 }
-/** the button that sends it: with his message ready it's the link to his chat, written. go: the rest of it (the PO is his, the email
- *  goes), then it's saved right away, before the phone is in the other app */
-export function SendButton({ msg, go, variant = 'primary', icon, disabled, className, children, ...rest }: {
-  msg?: OwnMsg; go: () => void; variant?: BtnVariant; icon?: React.ReactNode; disabled?: boolean; className?: string; children: React.ReactNode
-} & { [k: `data-${string}`]: string | number | boolean | undefined }) {
-  if (!msg || disabled) return <Button variant={variant} icon={icon} disabled={disabled} onClick={go} className={className} {...rest}>{children}</Button>
-  const press = (e: React.MouseEvent) => {
-    if (msg.mark) opened.add(keyOf(msg.mark))
-    go()
+/** what makes a link of the button that sends it: his chat opens, written. go: the rest of it (the PO is his, the email goes), then it's
+ *  saved right away, before the phone is in the other app. alone: there's nothing else to it, only this */
+export const linkTo = (msg: OwnMsg, go?: () => void, alone?: boolean) => ({
+  href: ownLink(msg), target: '_blank', rel: 'noopener',
+  onClick: (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (msg.mark && !alone) opened.add(keyOf(msg.mark))
+    go?.()
     /* (not the one it was made for after all: it isn't opened, and the small window has the right one) */
     if (!fits(msg)) { e.preventDefault(); if (msg.mark) wasOpened(msg.mark); return }
-    put(msg, undefined, true)
+    /* (the day's is put down once its page is there: features/sendday) */
+    if (alone || msg.mark?.t !== 'day') put(msg, undefined, !alone)
     REAL.saveNow?.()
-  }
-  return <a href={ownLink(msg)} target="_blank" rel="noopener" onClick={press} data-variant={variant} data-send-wa className={buttonClass(variant, className)} {...rest}>{icon}{children}</a>
+  },
+})
+/** the button that sends it: with his message ready it's that link */
+export function SendButton({ msg, go, alone, variant = 'primary', icon, disabled, className, children, ...rest }: {
+  msg?: OwnMsg; go: () => void; alone?: boolean; variant?: BtnVariant; icon?: React.ReactNode; disabled?: boolean; className?: string; children: React.ReactNode
+} & { [k: `data-${string}`]: string | number | boolean | undefined }) {
+  if (!msg || disabled) return <Button variant={variant} icon={icon} disabled={disabled} onClick={go} className={className} {...rest}>{children}</Button>
+  return <a {...linkTo(msg, alone ? undefined : go, alone)} data-variant={variant} data-send-wa className={buttonClass(variant, className)} {...rest}>{icon}{children}</a>
 }
 
 export function OwnWaModal({ list, level }: { list: OwnMsg[]; level: number }) {
