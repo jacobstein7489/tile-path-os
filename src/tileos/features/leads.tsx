@@ -13,7 +13,7 @@
  *   Drive by these: what's on the screen, nearest the middle first, in Google Maps. */
 import * as React from 'react'
 import { PageMore } from '@/tileos/components/ui/pagemore'
-import { ChevronLeft, ChevronRight, FileText, LocateFixed, MapPin, Navigation, Search, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LocateFixed, MapPin, Navigation, Search, X } from 'lucide-react'
 import { useStore } from '@/tileos/store'
 import { Button, Segmented } from '@/tileos/components/ui/core'
 import { ClearFilters, Filter, Page } from '@/tileos/components/ui/page'
@@ -297,7 +297,7 @@ function LeadsMapPane({ views }: { views?: React.ReactNode }) {
                 <div className="absolute inset-x-0 top-12 overflow-hidden rounded-xl border border-line bg-white shadow-[0_12px_32px_-16px_rgba(35,34,30,.45)]" data-leads-hits>
                   {hits.map((x) => (
                     <button key={x.key} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => goTo(x)} className="flex w-full min-w-0 items-center gap-2.5 border-b border-line-2 px-3 py-2.5 text-left last:border-b-0 hover:bg-wash" data-leads-hit={x.key}>
-                      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: KIND_COLOR[x.kind] }} />
+                      <span className="flex w-4 shrink-0 justify-center"><span className="h-2.5 w-2.5 rounded-full" style={{ background: KIND_COLOR[x.kind] }} /></span>
                       <span className="min-w-0 flex-1">
                         <span className="block break-words text-[0.875rem] font-semibold leading-snug text-ink">{x.name}</span>
                         <span className="block break-words text-[0.75rem] text-muted">{[KIND_WORD[x.kind], x.kind === 'new' ? x.town : x.builder].filter(Boolean).join(' · ')}</span>
@@ -347,7 +347,7 @@ function LeadsMapPane({ views }: { views?: React.ReactNode }) {
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Button variant="outline" icon={<Navigation />} onClick={() => window.open(mapsRoute([found.address]), '_blank', 'noopener')} data-map-directions>Directions</Button>
-                <Button icon={<FileText />} onClick={() => s.open({ t: 'newreq', est: true, address: found.address })} data-map-open>Start an estimate</Button>
+                <Button onClick={() => s.open({ t: 'newreq', est: true, address: found.address })} className="max-sm:px-2" data-map-open>Start an estimate</Button>
                 {/* (Dec 23) a project seen driving by: whose it is */}
                 <Button icon={<UserPlus />} onClick={() => s.open({ t: 'leadpick', address: found.address, pin: found.pt })} className="col-span-2" data-map-to-lead>Add to a lead</Button>
               </div>
@@ -376,7 +376,7 @@ function LeadsMapPane({ views }: { views?: React.ReactNode }) {
               {pick.house?.sqft || pick.house?.units ? <div className="mt-1 text-[0.8125rem] text-muted">{[pick.house.sqft ? `${pick.house.sqft.toLocaleString('en-US')} sq ft` : '', pick.house.units && pick.house.units > 1 ? `${pick.house.units} homes` : ''].filter(Boolean).join(' · ')}{pick.amount ? ' · the cost the builder gave the town' : ''}</div> : null}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Button variant="outline" icon={<Navigation />} onClick={() => window.open(mapsRoute([where(pick)]), '_blank', 'noopener')} data-map-directions>Directions</Button>
-                <Button icon={pick.kind === 'new' ? <FileText /> : undefined} onClick={() => openIt(pick)} data-map-open>{pick.kind === 'new' ? 'Start an estimate' : pick.kind === 'lead' ? 'Open the lead' : 'Open'}</Button>
+                <Button onClick={() => openIt(pick)} className="max-sm:px-2" data-map-open>{pick.kind === 'new' ? 'Start an estimate' : pick.kind === 'lead' ? 'Open the lead' : 'Open'}</Button>
                 {/* (Dec 23) a new house being built: whose project it is */}
                 {pick.kind === 'new' && <Button icon={<UserPlus />} onClick={() => s.open({ t: 'leadpick', address: where(pick).includes(',') ? pick.address : `${pick.name}, ${pick.town}`, pin: placed.get(pick.key) })} className="col-span-2" data-map-to-lead>Add to a lead</Button>}
               </div>

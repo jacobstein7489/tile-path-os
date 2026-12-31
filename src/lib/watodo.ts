@@ -155,7 +155,7 @@ export function readTodos(raw: string, c: Pick<Asked, "mates" | "boss" | "jobs" 
     const job = jobOf(x?.job) || (str(x?.job, 80) ? undefined : c.job), title = tidy(x?.title, job?.name);
     if (title.length < 3) return null;
     const u = usual({ ...c, job }), kind: TodoKind = KINDS.includes(x?.kind) ? x.kind : "task", n = Math.round(Number(x?.n)) || last;
-    const who = mate(x?.who) || (kind === "change" ? u.price : ["problem", "gc", "touchup", "bring", "measure", "answer"].includes(kind) ? u.site : c.boss), at = timeOf(x?.time), day = dayOf(x?.day, c.now.day) || (at ? c.now.day : "");
+    const who = mate(x?.who) || (kind === "change" ? u.price : ["problem", "gc", "touchup", "bring", "measure", "answer"].includes(kind) || (kind === "meeting" && job) ? u.site : c.boss), at = timeOf(x?.time), day = dayOf(x?.day, c.now.day) || (at ? c.now.day : "");
     const also = Array.from(new Set((Array.isArray(x?.also) ? x.also : []).map(mate).filter((k: string | undefined): k is string => !!k && k !== who))) as string[];
     /* a meeting with no day and time is still something to set up */
     return { n: n < 1 || n > last ? last : n, kind: kind === "meeting" && !(day && at) ? "task" : kind, title, job: job?.id || "", who, also, day, ...(at ? { at } : {}), ...(x?.urgent === true ? { urgent: true } : {}), ...(str(x?.note, 240) ? { note: str(x?.note, 240) } : {}) };

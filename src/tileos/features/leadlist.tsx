@@ -16,10 +16,9 @@ import { FormHead } from './formkit'
 import { FitLine } from '@/tileos/components/ui/fit'
 import { cn } from '@/tileos/lib/utils'
 import { TODAY, addDays, md, dow, labelFromIso, pickedLabel, workday } from '@/tileos/lib/today'
-import { PEOPLE, type PersonKey } from '@/tileos/data/model'
+import type { PersonKey } from '@/tileos/data/model'
 import { LEAD_STEPS, ANSWERS, GOALS0, stepLabel, stepFromStage, type Lead, type LeadLog, type LeadStep, type LeadProject, type LeadGoals } from '@/tileos/data/leads'
 import { curRev, revTotal } from '@/tileos/data/estimates'
-import { insidePeople } from './steps-ui'
 
 const S = () => useStore.getState()
 export const nid = (p = 'ld') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)
@@ -78,7 +77,6 @@ const same = (a?: string, b?: string) => !!a && !!b && a.trim().toLowerCase() ==
 export const already = (ls: Lead[], x: { name: string; company?: string; phone?: string }) => ls.some((l) => (ten(x.phone).length === 10 && ten(l.phone) === ten(x.phone)) || (same(l.name, x.name) && (!x.company || !l.company || same(l.company, x.company))))
 export function addLeads(list: NewLead[], msg?: string) {
   if (!list.length) return
-  let added = 0
   const fresh = list.filter((x, i) => !already(S().leads || [], x) && !list.slice(0, i).some((y) => same(y.name, x.name) && same(y.company || '', x.company || '')))
   const had = list.length - fresh.length
   S().commit((st) => {
@@ -87,9 +85,8 @@ export function addLeads(list: NewLead[], msg?: string) {
     fresh.forEach((x) => {
       const projects: LeadProject[] = (x.projects || []).map((a) => (typeof a === 'string' ? { address: plainAddress(a) } : { ...a, address: plainAddress(a.address) })).filter((a) => !!a.address).map((a) => ({ id: nid('lp'), ...a, step: 'new' as const, by: me, made: TODAY }))
       st.leads.push({ ...x, projects: projects.length ? projects : undefined, id: nid(), step: 'reach', made: TODAY, log: [{ date: TODAY, time: clockNow(), who: me, what: 'Added' }] } as Lead)
-      added++
     })
-  }, msg || (added === 1 ? `${fresh[0].name} is on Leads` : `${added} leads added`), had ? { sub: `${had} ${had === 1 ? 'was' : 'were'} on Leads already.` } : undefined)
+  }, msg || (fresh.length === 1 ? `${fresh[0].name} is on Leads` : fresh.length ? `${fresh.length} leads added` : 'Nobody new'), had ? { sub: `${had} ${had === 1 ? 'was' : 'were'} on Leads already.` } : undefined)
 }
 /** (Dec 23, Jacob's voice note on WhatsApp: "I want to price something… a job in Lakewood… let me know when you can stop
  *  by" — and nothing happened) someone asking for a price on WhatsApp: on Leads with their number and what they said,
@@ -341,7 +338,7 @@ const LeadRow = React.memo(function LeadRow({ l, k, today }: { l: Lead; k: LeadS
       <span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink max-md:hidden" data-lead-name>{l.name}</span>
       <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-md:hidden">{company}</span>
       <span className="whitespace-nowrap text-[0.875rem] tnum text-ink-2 max-xl:hidden">{l.phone && <a href={telOf(l.phone)} onClick={(e) => e.stopPropagation()} className="hover:text-ink hover:underline" data-lead-tel>{phoneWords(l.phone)}</a>}</span>
-      <span className="grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] items-baseline max-lg:hidden" data-lead-last><span className="whitespace-nowrap text-[0.875rem] tnum text-muted">{last?.day}</span>{lastWords && <FitLine text={lastWords} className="text-[0.875rem] leading-5 text-ink-2" />}</span>
+      <span className="grid min-w-0 grid-cols-[5rem_minmax(0,1fr)] items-baseline max-lg:hidden" data-lead-last><span className="whitespace-nowrap text-[0.875rem] tnum text-muted">{last?.day}</span>{lastWords && <FitLine text={lastWords} className="text-[0.875rem] leading-5 text-ink-2" />}</span>
       <span className="whitespace-nowrap text-[0.875rem] tnum text-ink-2 max-md:hidden" data-lead-when>{when}</span>
       <span className="flex max-md:hidden"><LeadTag k={k} /></span>
       {/* a phone: who, and Call right there */}
