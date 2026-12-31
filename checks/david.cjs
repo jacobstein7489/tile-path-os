@@ -53,6 +53,7 @@ const V = (s) => `${s}:visible`
     const n0 = await q.locator('.e').count(); await row.locator('.x').click(); is(`${size}: one tap only asks`, await q.locator('.e').count(), n0); await row.locator('.x').click(); await q.waitForTimeout(60); is(`${size}: the second deletes it`, await q.locator('.e').count(), n0 - 1)
     await q.click('[data-add]'); await q.waitForTimeout(80); const mine = q.locator('.e').last(); await mine.locator('[name=item]').fill('Heated floor mat'); await mine.locator('[name=pay]').fill('200'); await q.waitForTimeout(60); await shot('4')
     is(`${size}: off and on, in words`, await sent(q), { total: total - 162 + 200, n: got.L.length, changed: ['Added Heated floor mat, $200', `Took off Floor Tile Install, ${got.L[0].room}`] })
+    is(`${size}: his two buttons say who gets it, with what he changed`, await q.evaluate(() => [...document.querySelectorAll('.bt .btn')].map((b) => b.innerText.replace(/\s+/g, ' ').trim())), ['Back to Yanky', 'Approve and send to Philip, with your changes'])
     /* back, with a note */
     await q.click('[data-back]'); await q.waitForTimeout(700); is(`${size}: sending it back opens the note`, await q.evaluate(() => [document.getElementById('back').open, document.activeElement?.name]), [true, 'note']); await shot('5')
     is(`${size}: nothing runs off the side`, await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)

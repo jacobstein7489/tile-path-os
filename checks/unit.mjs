@@ -70,6 +70,18 @@ const P = await load('lib/poline.ts')
 const many = Array.from({ length: 140 }, (_, i) => L('Floor Tile Install', 10 + i, 'SF', 6, `Room ${i}`)), f = { k: many.map((_, i) => String(i)), item: many.map((l) => l.item), qty: many.map((l) => String(l.n)), rate: many.map(() => '6'), pay: many.map((l) => String(l.amount)) }
 is('140 lines approved: 140 lines sent', P.linesFrom(many, f).length, 140); is('nothing touched, nothing changed', P.changesOf(many, P.linesFrom(many, f)), [])
 is('in another order (area by area): still the same', P.changesOf(many, P.linesFrom(many, Object.fromEntries(Object.entries(f).map(([k, v]) => [k, [...v].reverse()])))), [])
+/* ---- (Dec 30, 18:55) what David changed in a whole house: each kind of change once */
+{ const house = [L('Floor Tile Install', 27, 'SF', 4, 'POWDER BATH #1 (4x5)'), L('Floor Tile Install', 126, 'SF', 4, 'KITCHEN - PANTRY (35.75x18.25 +round14diameter160sf —25sf)'), L('Border Wall', 40, 'LF', 4, 'POWDER BATH #2 (4.75x5.5) tiled till 4\' in bath and vanity room'), L('Border Wall', 12, 'LF', 4, 'POWDER BATH #2 (4.75x5.5) tiled till 4\' in bath and vanity room'), L('Border Floor', 30, 'LF', 10, 'FOYER (20x19.75 +c9sf)'), L('Niche Install', 1, '', 100, 'POWDER BATH #1 (4x5)')]
+  const at = (l, r) => ({ ...l, rate: r, amount: Math.round(l.n * r) }), next = [at(house[0], 5), at(house[1], 5), at(house[2], 5), at(house[3], 5), at(house[4], 5), house[5]], said = P.changesOf(house, next), rows = (x, ls = next) => P.briefOf(x, ls).map((b) => [b.what, b.from, b.to, b.at])
+  is('five prices in the words they were kept in', said.length, 5)
+  is('said once for each kind', rows(said), [['Floor Tile Install', '$4', '$5', '2 areas'], ['Border Wall', '$4', '$5', 'Powder bath #2'], ['Border Floor', '$10', '$5', 'Foyer']])
+  is('and kept that way: read back, the same', rows(P.briefOf(P.diffOf(house, next), house).map((b) => b.words)), rows(said))
+  is('what it came to before', [P.sumBefore(said, next), P.sumOf(house)], [P.sumOf(house), P.sumOf(house)])
+  is('in one line', P.briefWords(said, next, 2), 'Floor Tile Install: $4 → $5, in 2 areas. Border Wall, Powder bath #2: $4 → $5, and 1 more')
+  const less = [{ ...house[0], n: 25.7, qty: '25.7 SF', amount: 103 }, { ...house[1], n: 120, qty: '120 SF', amount: 480 }, ...house.slice(2, 5), { item: 'Heated mat', qty: '', amount: 200 }]
+  is('square feet are added up; added, and taken off', rows(P.changesOf(house, less), less), [['Floor Tile Install', '153 SF', '145.7 SF', '2 areas'], ['Heated mat', undefined, 'Added, $200', ''], ['Niche Install', undefined, 'Taken off', 'Powder bath #1']])
+  is('not known for sure: what it was isn’t said', P.sumBefore(P.changesOf(house, less), less) === undefined)
+  is('nothing changed: nothing', [P.briefOf(undefined, house), P.briefWords([], house)], [[], '']) }
 /* ---- the price used most */
 const Q = await load('tileos/features/qbrates.ts')
 const D = (rate, date) => ({ rate, date })
@@ -90,14 +102,15 @@ const io = { async read(c, id) { const d = db.get(c + '/' + id); return d ? { da
 const fresh = (more = {}) => { db.clear(); sent.length = pushed.length = 0; db.set('ipos/PO-9', { at: 1, data: { id: 'PO-9', jobId: 'j', crew: 'leo', status: 'Draft', date: 'Dec 28', lines: many, changes: [], log: [], check: { who: 'David', from: 'Yanky', at: '2026-12-28T19:00:00Z', sold: 90000 }, ...more } }); db.set('jobs/j', { at: 1, data: { id: 'j', name: '48 Harbor Lane', address: '48 Harbor Lane, Lakewood' } }); db.set('team/leo', { at: 1, data: { key: 'leo', first: 'Leo', phone: '7325550100' } }) }
 const tok = K.checkToken('PO-9'), stamp = (l) => P.stampOf(l)
 fresh(); const page = await (await K.openedPage(tok, {}, io)).text()
-is('his page: whose, how much, one button', [/Leo’s pay · PO-9/.test(page), /Approve and send<span class="wide">&nbsp;to Leo/.test(page), (page.match(/name="k" value="\d+"/g) || []).length], [true, true, 140])
+is('his page: whose, how much, one button', [/Leo’s pay · PO-9/.test(page), /Approve and send<small>to Leo/.test(page), (page.match(/name="k" value="\d+"/g) || []).length], [true, true, 140])
 is('a link someone made up opens nothing', (await K.openedPage(tok.slice(0, -2) + 'xx', {}, io)).status, 404)
 const pay = [...f.pay]; pay[0] = '100'
 const res = await K.openedAnswer(tok, { do: 'send', v: stamp(many), ...f, pay }, io); is('approved', res.status, 303)
 is('it’s sent, all of its lines, with what he changed', [db.get('ipos/PO-9').data.status, db.get('ipos/PO-9').data.lines.length, db.get('ipos/PO-9').data.lines[0].amount, sent.length, db.get('ipos/PO-9').data.check.changed.length], ['Sent', 140, 100, 1, 1])
 await K.openedAnswer(tok, { do: 'send', v: stamp(many), ...f }, io); is('tapped twice: sent once', sent.length, 1)
 fresh(); is('the office changed it meanwhile: shown again', (await K.openedAnswer(tok, { do: 'send', v: 'old', ...f }, io)).headers.get('location').endsWith('?changed=1'), true)
-fresh(); await K.openedAnswer(tok, { do: 'back', v: stamp(many), ...f, note: 'Too high' }, io); is('sent back with his note', [db.get('ipos/PO-9').data.status, db.get('ipos/PO-9').data.check.ok, db.get('ipos/PO-9').data.check.note, sent.length], ['Draft', false, 'Too high', 0])
+fresh(); await K.openedAnswer(tok, { do: 'back', v: stamp(many), ...f, note: 'Too high' }, io); { const g = await (await K.openedPage(tok, {}, io)).text(); is('the link then: who has it, and the way on', [/David sent it back to Yanky\./.test(g), /Leo doesn’t have it yet\./.test(g), /href="\/\?open=%7B%22t%22%3A%22ipo%22%2C%22id%22%3A%22PO-9%22%7D#\/today"/.test(g), g.includes('Too high'), /name="do"/.test(g)], [true, true, true, true, false]) }
+is('sent back with his note', [db.get('ipos/PO-9').data.status, db.get('ipos/PO-9').data.check.ok, db.get('ipos/PO-9').data.check.note, sent.length], ['Draft', false, 'Too high', 0])
 /* ---- (Dec 29, 13:07) "David said he didn't get a PO": the office sees when he opens it */
 { const at = () => db.get('ipos/PO-9').data.check.seen
   fresh(); await K.openedPage(tok, {}, io); is('WhatsApp looking at the link isn’t him', !at())
