@@ -381,7 +381,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
   const title = way === 'answers' ? (picked ? PEOPLE[picked].name : 'Who gets the job?') : way === 'few' ? (picked ? `What ${PEOPLE[picked].short} is asked` : 'Pick who to ask') : picked ? PEOPLE[picked].name : 'Pick the installer'
   const label = way === 'answers' ? `Give it to ${picked ? PEOPLE[picked].short : ''}` : his ? `Add to ${picked ? PEOPLE[picked].short : 'his'}’s PO` : `Send to ${picked ? PEOPLE[picked].short : 'him'}`
   const david = looksItOver(s)
-  const share = pct != null && total ? { pct, sold: tr.sold, over: pct > limit, limit, tried: !!tr.done, with: live.map((p) => PEOPLE[p.crew].short).join(' and ') } : undefined
+  const share = pct != null && total ? { pct, sold: tr.sold, over: pct > limit, limit, tried: !!tr.done, with: Array.from(new Set(live.map((p) => PEOPLE[p.crew].short))).join(' and ') } : undefined
   /* (Dec 30, 18:47, Jacob: "is it possible or not?") with the discount: the one picked, else who it still works with. And how far down the
      estimate can go before an installer is more than his share of it */
   const at1 = (n: number, of = tr.sold) => (of ? Math.round((n / of) * 100) : 999)
@@ -586,14 +586,16 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
   const again = () => void import('./posend').then((m) => m.deliverIPO(p.id)), fromMine = () => void import('./posend').then((m) => m.poFromMine(p.id))
   /* a second installer on the job: the share is of all of them together */
   const others = p.status === 'Rejected' ? [] : livePOs(s, p.jobId).filter((y) => y.id !== p.id && sameWork(y.ests, p.ests))
+  /* each name once; his own second one is said so */
+  const withWho = Array.from(new Set(others.map((y) => (y.crew === p.crew ? 'his other PO' : PEOPLE[y.crew].short)))).join(' and ')
   const pct = tr.sold ? Math.round(((total + others.reduce((n, y) => n + ipoTotal(y), 0)) / tr.sold) * 100) : 0
-  const share = tr.sold && total ? `${pct}% of the ${fmtMoney(tr.sold)} estimate${tr.done ? ', with the discount' : ''}${others.length ? `, with ${others.map((y) => PEOPLE[y.crew].short).join(' and ')}` : ''}` : ''
+  const share = tr.sold && total ? `${pct}% of the ${fmtMoney(tr.sold)} estimate${tr.done ? ', with the discount' : ''}${withWho ? `, with ${withWho}` : ''}` : ''
   const over = ratio.sold > 0 && pct > ratio.line
   /* a change being tried on many lines: what's been added since (change orders) stays on top of it */
   const shown = look ? look.after + total - lines.reduce((n, l) => n + (l.amount || 0), 0) : total
   const pays = shown + others.reduce((n, y) => n + ipoTotal(y), 0)
   const now = tr.sold ? Math.round((pays / tr.sold) * 100) : 0
-  const share1 = tr.sold && total ? { pct: now, sold: tr.sold, over: now > ratio.line, limit: ratio.line, tried: !!tr.done, with: others.map((y) => PEOPLE[y.crew].short).join(' and ') } : undefined
+  const share1 = tr.sold && total ? { pct: now, sold: tr.sold, over: now > ratio.line, limit: ratio.line, tried: !!tr.done, with: withWho } : undefined
   const empty = lines.filter(noPriceYet).length
   const qbBad = p.status !== 'Draft' && p.status !== 'Rejected' && (!!p.qb?.error || (qb.connected && !p.qb?.id))
   const rows = keyed(lines)
