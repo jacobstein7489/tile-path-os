@@ -38,7 +38,7 @@ is('…with his words, how much, and the PO one tap away', [/The walls are too h
 await R.remindNow(); is('the every-minute check doesn’t say it again', phones, ['yanky-iphone'])
 /* ---- he changes it and sends it on */
 clear(); po(); await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) })
-is('sent on with a change: which, in a few words; the email has all of it', [last().answer, /He changed: Floor tile/.test(mails.find((m) => m.to[0] === 'yanky@tiles.example').html), F.get('ipos', 'PO-9').status], [{ head: 'David sent Leo his PO', more: 'Floor tile $6 → $5' }, true, 'Sent'])
+is('sent on with a change: what he did; what he changed is in the email', [last().answer, /He changed: Floor tile/.test(mails.find((m) => m.to[0] === 'yanky@tiles.example').html), F.get('ipos', 'PO-9').status], [{ head: 'David sent Leo his PO' }, true, 'Sent'])
 is('…told the same way', [phones, mails.filter((m) => m.to[0] === 'yanky@tiles.example').length], [['yanky-iphone'], 1])
 clear(); await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) }); is('tapped twice: said once', [phones, mails], [[], []])
 /* ---- the installer answers */
