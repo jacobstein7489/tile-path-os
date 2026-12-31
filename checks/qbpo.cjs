@@ -31,6 +31,8 @@ const Q = `/@fs${APP}/src/tileos/features/qbpo.ts`, Y = `/@fs${APP}/src/tileos/f
     is(T('his vendor is kept'), await st(p, (s) => s.rules.qbVendors), { 12: 'philip' }); await p.evaluate(() => window.__store.getState().closeAll()); await clear()
     /* the ones from before aren't touched */
     await retry({ now: true }); is(T('one from before they went in by themselves, and a draft: left alone'), await asked(), [])
+    /* (Dec 31) one sent that day that never got as far: it isn't one from before */
+    is(T('sent on the day QuickBooks wasn’t reached: it goes too; one sent before that doesn’t'), await p.evaluate(async (Q) => { const m = await import(Q), x = (date, o = {}) => m.waitsForQb({ id: 'x', status: 'Sent', log: [{ date, who: 'ys', text: 'Approved and sent to Philip' }], ...o }); return [x('Dec 31'), x('Jan 4'), x('Dec 24'), x('Dec 31', { status: 'Draft' }), x('Dec 31', { qb: { key: 'k', id: '5' } })] }, Q), [true, true, false, false, false])
     /* cut off: again by itself, with the same word */
     await say(`'cut'`); await push('PO-902'); is(T('cut off: nothing on Today, nothing pops up'), [await todo('PO-902'), await p.evaluate(() => /PO-902 isn’t in/.test(document.body.innerText))], [null, false])
     await openWin(p, { t: 'ipo', id: 'PO-902' }); is(T('the PO says it goes by itself'), await p.locator('[data-ipo-qb=out]').innerText(), (x) => /^Not in QuickBooks yet\. It goes in by itself when there’s internet\.\s+Try again$/.test(x)); await p.evaluate(() => window.__store.getState().closeAll())
