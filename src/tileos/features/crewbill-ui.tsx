@@ -24,7 +24,8 @@ import { noLink } from './pocheck'
 import { PoShell } from './poview'
 import { phoneOf } from './ordered'
 import { SendButton, type OwnMsg } from './ownwa'
-import { Gets, still, Tabs, type Seen } from './sendpo'
+import { Gets, still, type Seen } from './sendpo'
+import { useWorkPage } from './hispage'
 import { weekPay } from './pay'
 import { PayDays } from './paydays'
 import { isOff } from './active'
@@ -66,25 +67,30 @@ function WhoList({ list, on, onPick }: { list: { crew: PersonKey; words: string 
     </div>
   )
 }
+/** under his name: how much is left for him to bill, what's left to fix */
+const whoSaid = (s: ReturnType<typeof useStore.getState>, c: PersonKey) => { const rest = hisPos(s, c).reduce((n, x) => n + x.rest, 0), n = s.punch.filter((p) => p.owner === c && ['open', 'working'].includes(p.status)).length; return [rest ? `${billCash(rest)} left to bill` : '', n ? `${n} to fix` : ''].filter(Boolean).join(', ') || 'Nothing left' }
 /* ================= what he gets ================= */
-/** (the way he likes to look before anything goes: "I want to see what it looks like on his end") his own page as it is now, and the message with it */
-export function BillPageModal({ crew: crew0, level }: { crew?: PersonKey; level: number }) {
-  const s = useStore(), all = Array.from(new Set([...CREWS, ...s.ipos.map((p) => p.crew)])).filter((c) => PEOPLE[c] && !isOff(s, 'crew', c) && hisPos(s, c).length)
-  const [crew, setCrew] = React.useState<PersonKey>(crew0 || all[0]), he = short(crew), link = useBillLink(crew), [seen, setSeen] = React.useState<Seen>('page')
+/** (the way he likes to look before anything goes: "I want to see what it looks like on his end") his own page as it is now, both sides of it (what's left for
+ *  him, his bill), and the message that asks him for the bill */
+type Side = 'work' | Exclude<Seen, 'mail'>
+export function BillPageModal({ crew: crew0, side, level }: { crew?: PersonKey; /** opened on his work */ side?: Side; level: number }) {
+  const s = useStore(), has = (c: PersonKey) => s.ipos.some((p) => p.crew === c && ['Accepted', 'Sent'].includes(p.status)), on1 = (c: PersonKey) => hisPos(s, c).length || s.punch.some((p) => p.owner === c && ['open', 'working'].includes(p.status))
+  const all = Array.from(new Set([...(crew0 ? [crew0] : []), ...CREWS, ...s.ipos.map((p) => p.crew)])).filter((c) => PEOPLE[c] && (c === crew0 || (!isOff(s, 'crew', c) && on1(c))))
+  const [crew, setCrew] = React.useState<PersonKey>(crew0 || all[0]), he = short(crew), link = useBillLink(crew), [look, setSeen] = React.useState<Side>(side || 'page'), bills = has(crew), seen: Side = bills ? look : 'work'
   const his = s.bills.filter((b) => b.crew === crew && !b.before), on = his.filter((b) => b.state === 'sent' || b.state === 'back').sort((a, b) => b.at.localeCompare(a.at))[0], pos = hisPos(s, crew, on?.id)
   const [draw, setDraw] = React.useState<typeof import('@/lib/billpage').renderBills>()
   React.useEffect(() => { let live = true; void import('@/lib/billpage').then((m) => { if (live) setDraw(() => m.renderBills) }); return () => { live = false } }, [])
-  const html = draw ? still(draw({
-    name: he, week: weekSaid(THIS()), checker: short(billChecker(s)), jobs: pos.map((x) => ({ po: x.p.id, jobId: x.p.jobId, name: x.job?.name || 'His job', link: '#', total: x.total, left: x.left })),
+  const w = useWorkPage(s, crew, he, bills), html = seen === 'work' ? still(w.html) : draw ? still(draw({
+    tabs: { work: '#', bill: '#' }, left: w.work.left, name: he, week: weekSaid(THIS()), checker: short(billChecker(s)), jobs: pos.map((x) => ({ po: x.p.id, jobId: x.p.jobId, name: x.job?.name || 'His job', link: '#', total: x.total, left: x.left })),
     wait: s.ipos.filter((p) => p.crew === crew && p.status === 'Sent').map((p) => ({ name: s.jobs[p.jobId]?.name || 'His job' })), open: on,
     past: his.filter((b) => b !== on).sort((a, b) => b.at.localeCompare(a.at)).map((b) => ({ ...b, said: weekSaid(b.week) })), nameOf: Object.fromEntries(s.ipos.filter((p) => p.crew === crew).map((p) => [p.jobId, s.jobs[p.jobId]?.name || 'His job'])),
   })) : ''
   const url = link || 'https://cobblestone.lovable.app/p/b.his'
   return (
-    <PoShell level={level} size="est" onClose={s.close} name={PEOPLE[crew]?.name || he} sub="Always the same link, every week" title={`What ${he} sees`} always tools={<Tabs value={seen} onChange={setSeen} on={{ wa: true, mail: false }} />}
-      side={<WhoList list={all.map((c) => ({ crew: c, words: `${billCash(hisPos(s, c).reduce((n, x) => n + x.rest, 0))} left to bill` }))} on={crew} onPick={setCrew} />}
-      footer={<div className="flex w-full items-center justify-end gap-2.5"><Button onClick={s.close} className="max-sm:flex-1">Close</Button><AskBill crew={crew} className="max-sm:flex-1" /></div>}>
-      <Gets seen={seen} name={he} html={html} goes={{ text: askWords(crew, url), form: 'po', mail: { subject: '', html: '' } }} phone={phoneOf(s, crew) || ''} full={PEOPLE[crew]?.name || he} project="His bill" />
+    <PoShell level={level} size="est" onClose={s.close} name={PEOPLE[crew]?.name || he} sub="Always the same link, every week" title={`What ${he} sees`} always tools={bills ? <SegmentTabs value={seen} onChange={setSeen} items={[{ key: 'work', label: 'His work' }, { key: 'page', label: 'His bill' }, { key: 'wa', label: 'WhatsApp' }]} className="max-sm:!flex max-sm:[&>button]:flex-1" /> : undefined}
+      side={<WhoList list={all.map((c) => ({ crew: c, words: whoSaid(s, c) }))} on={crew} onPick={setCrew} />}
+      footer={<div className="flex w-full items-center justify-end gap-2.5"><Button onClick={s.close} className="max-sm:flex-1">Close</Button>{bills && <AskBill crew={crew} className="max-sm:flex-1" />}</div>}>
+      <Gets seen={seen === 'work' ? 'page' : seen} name={he} html={html} goes={{ text: askWords(crew, url), form: 'po', mail: { subject: '', html: '' } }} phone={phoneOf(s, crew) || ''} full={PEOPLE[crew]?.name || he} project="His bill" />
     </PoShell>
   )
 }

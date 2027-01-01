@@ -1,113 +1,55 @@
-/* (Dec 8, Dec 10) An installer's list page — the one his WhatsApp link opens (lib/list.server) — drawn here, the same
- * for the server (the page itself) and the app (Dec 10: "I want to see what it's going to look like on his end": the
- * office sees his page before sending it). Plain words and pictures, no scripts: each job, what's still open on it,
- * the touch-ups' photos and videos, and Done on each */
+/* (Dec 8, Dec 10) An installer's own page, the one his WhatsApp link opens (lib/list.server), drawn here the same for the server and for the
+ * office's look at it ("I want to see what it's going to look like on his end"). Plain words and pictures, no scripts.
+ * (Dec 31, 16:57, Jacob: "I want to know if the vendor and the GC's portal is worked out") it's his page for everything, in Cobblestone's green: a PO that
+ * waits for his yes, each of his jobs with what's left for him there and Done on each, what's coming up. His bill is beside it (lib/billpage):
+ * two tabs, whichever link he has. What's on it: tileos/lib/hiswork */
+import { esc, mapsTo } from "./esc";
+import { hisTabs, shell, type HisPages } from "./popage";
+import { dayOn, type HisFix, type HisJob, type HisWork } from "@/tileos/lib/hiswork";
 export type ListMedia = { kind: "photo" | "video"; url: string };
-export type ListItem = { kind: "room" | "touch" | "todo"; text: string; where?: string; when?: string; late?: boolean; media: ListMedia[]; /** a touch-up: its id (Done) */ id?: string; /** done: he said so (to be checked), or checked */ done?: "his" | "checked"; /** he can take his Done back */ undo?: boolean };
-export type ListJob = { name: string; address?: string; finish?: string; items: ListItem[] };
-export const esc = (x: unknown) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const mapsTo = (a: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`;
-export const cap = (x: string) => (x ? x.charAt(0).toUpperCase() + x.slice(1) : x);
+export type WorkPage = { name: string; work: HisWork; /** a file of a touch-up: its link, for a week */ media: (id: string) => ListMedia | undefined; /** his PO's page */ po: (id: string) => string | undefined; tabs?: HisPages };
 
-/** the page, in words and pictures — the same look as Tile OS: plain, calm, one column on a phone */
-export function renderList(o: { name: string; jobs: ListJob[]; day?: string }): string {
-  const all = o.jobs.flatMap((j) => j.items);
-  const left = all.filter((i) => !i.done).length;
-  const media = all.flatMap((i) => i.media);
-  const firstPhoto = media.find((m) => m.kind === "photo")?.url;
-  const busy = o.jobs.filter((j) => j.items.some((i) => !i.done)).length;
-  const sub = !all.length ? "Nothing open right now. Thank you!" : left ? `${left} to do on ${busy} ${busy === 1 ? "job" : "jobs"}${o.day ? ` · ${o.day}` : ""}` : "All done. Thank you! The office checks them next.";
-  const photos = (i: ListItem) => (i.media.length ? `<div class="media">${i.media.map((m) => m.kind === "video"
-    ? `<video controls playsinline preload="metadata" src="${esc(m.url)}"></video>`
-    : `<a href="${esc(m.url)}"><img src="${esc(m.url)}" alt="" loading="lazy"></a>`).join("")}</div>` : "");
-  const meta = (i: ListItem) => {
-    const bits = [i.where ? esc(i.where) : "", i.when ? `<span class="${i.late ? "late" : ""}">${esc(i.when)}</span>` : ""].filter(Boolean);
-    return bits.length ? `<div class="meta">${bits.join(" · ")}</div>` : "";
+const CSS = `
+  .wk .hd h1 { font-size: 27px; } .wk .hd p { margin-top: 6px; font-size: 16px; line-height: 1.4; color: #c5d6cc; }
+  .jb { margin: 0 0 16px; border: 1px solid #e3ddd2; border-radius: 18px; overflow: hidden; background: #fff; }
+  .jh { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 15px 16px 14px; } .jh h2 { min-width: 0; font-size: 19px; line-height: 1.3; letter-spacing: -.015em; overflow-wrap: anywhere; } .jh h2 a { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; letter-spacing: 0; color: #335a4a; text-decoration: none; }
+  .jh em { flex: none; margin-top: 3px; font-style: normal; font-size: 15px; color: #6f6a60; } .jh em.on { margin-top: 0; padding: 4px 12px; border-radius: 10px; background: #e1efe6; font-size: 14px; font-weight: 600; color: #1f6b45; } .jh em.hl { margin-top: 0; padding: 4px 12px; border-radius: 10px; background: #ebe5da; font-size: 14px; font-weight: 600; color: #57534a; }
+  .bd { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; padding: 4px 16px; background: #e8f0eb; color: #243d33; font-weight: 600; } .bd span + span { font-weight: 400; color: #55756a; font-variant-numeric: tabular-nums; }
+  .t { padding: 13px 16px; border-top: 1px solid #efeae2; } .bd + .t { border-top: 0; } .t .r { display: flex; align-items: center; gap: 14px; } .t .r > div { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; } .t small { display: block; margin-top: 1px; font-size: 15px; font-weight: 400; line-height: 1.4; color: #6f6a60; } .t .late { color: #b4501b; font-weight: 600; } .t form { flex: none; }
+  .dn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 17px 0 13px; border: 0; border-radius: 13px; background: #ebe5da; color: #23221e; font: inherit; font-weight: 600; cursor: pointer; } .dn svg { width: 17px; height: 17px; color: #3f6b58; } .dn:active { background: #ded6c7; }
+  .mm { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin-top: 11px; } .mm a { display: block; } .mm img, .mm video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 12px; background: #ece7df; } .mm > :only-child { grid-column: 1 / -1; } .mm > :only-child img, .mm > video:only-child { aspect-ratio: 16 / 10; }
+  .fo { border-top: 1px solid #ece7dd; } .fo > summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 18px 6px 16px; list-style: none; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent; } .fo > summary::-webkit-details-marker { display: none; } .fo > summary span { flex: 1; min-width: 0; } .fo > summary small { font-size: 15px; font-weight: 400; color: #6f6a60; }
+  .fo > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin-top: -4px; border: solid #86a898; border-width: 0 2.2px 2.2px 0; transform: rotate(45deg); } .fo[open] > summary::after { transform: rotate(225deg); margin-top: 4px; } .fo > summary svg { width: 18px; height: 18px; color: #3f8f64; }
+  .fo .t .ok { flex: none; font-size: 15px; font-weight: 500; color: #1f6b45; } .fo .t button { min-height: 40px; padding: 0 0 0 10px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: #335a4a; cursor: pointer; } .fo .t .p { flex: none; font-size: 15px; color: #6f6a60; font-variant-numeric: tabular-nums; }
+  .go { display: flex; align-items: center; justify-content: center; min-height: 50px; border-top: 1px solid #ece7dd; font-weight: 600; color: #335a4a; text-decoration: none; } .go + .go { border-top-color: #efeae2; }
+  .nw { display: flex; align-items: center; gap: 14px; padding: 15px 16px; } .nw > span { flex: 1; min-width: 0; font-size: 15px; color: #6f6a60; } .nw b { display: block; font-size: 18px; letter-spacing: -.01em; color: #23221e; overflow-wrap: anywhere; } .nw .btn { flex: none; width: auto; min-height: 48px; padding: 0 22px; text-decoration: none; }
+  .sec { margin: 26px 4px 10px; font-size: 20px; letter-spacing: -.015em; }
+  .cu { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 62px; padding: 10px 16px; border-top: 1px solid #efeae2; text-decoration: none; } .cu:first-child { border-top: 0; } .cu b { display: block; overflow-wrap: anywhere; } .cu > span:first-child { min-width: 0; font-size: 15px; color: #6f6a60; } .cu b { font-size: 16px; color: #23221e; } .cu em { flex: none; font-style: normal; font-size: 15px; color: #6f6a60; } .cu em.d { font-weight: 600; color: #23221e; }
+  .none { padding: 22px 18px; color: #6f6a60; } .ft1 { margin: 2px 6px 0; font-size: 15px; line-height: 1.4; color: #6f6a60; }
+  @media (min-width: 700px) { .jh, .bd, .t, .cu, .nw, .fo > summary { padding-left: 20px; padding-right: 20px; } }`;
+const TICK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg>`;
+const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+
+export function renderList(p: WorkPage): string {
+  const w = p.work, busy = w.jobs.filter((j) => j.fix.length), first = w.jobs.flatMap((j) => j.fix.flatMap((f) => f.media)).map(p.media).find((m) => m?.kind === "photo");
+  const pics = (f: HisFix) => { const l = f.media.map(p.media).filter((m): m is ListMedia => !!m?.url); return l.length ? `<div class="mm">${l.map((m) => (m.kind === "video" ? `<video controls playsinline preload="metadata" src="${esc(m.url)}"></video>` : `<a href="${esc(m.url)}"><img src="${esc(m.url)}" alt="" loading="lazy"></a>`)).join("")}</div>` : ""; };
+  const facts = (x: { where?: string; when?: string; late?: boolean }) => { const l = [x.where ? esc(x.where) : "", x.when ? (x.late ? `<span class="late">${esc(x.when)}</span>` : esc(x.when)) : ""].filter(Boolean); return l.length ? `<small>${l.join(" · ")}</small>` : ""; };
+  const ask = (k: "done" | "undo", id: string, words: string, cls = "") => `<form method="post"><input type="hidden" name="${k}" value="${esc(id)}"><button type="submit"${cls ? ` class="${cls}"` : ""}>${words}</button></form>`;
+  const band = (label: string, n: number) => `<div class="bd"><span>${label}</span><span>${n}</span></div>`;
+  const job = (j: HisJob) => {
+    const at = j.stand === "now" ? `<em class="on">Now</em>` : j.stand === "hold" ? `<em class="hl">On hold</em>` : j.start ? `<em>${j.back ? "Back" : "Starts"} ${esc(dayOn(j.start))}</em>` : "";
+    return `<section class="jb"><div class="jh"><h2>${esc(j.name)}${j.address ? `<a href="${esc(mapsTo(j.address))}">${esc(j.place || "Open the map")}</a>` : ""}</h2>${at}</div>${
+      j.fix.length ? band("To fix", j.fix.length) + j.fix.map((f) => `<div class="t" id="i-${esc(f.id)}"><div class="r"><div>${esc(f.text)}${facts(f)}</div>${ask("done", f.id, `${TICK}Done`, "dn")}</div>${pics(f)}</div>`).join("") : ""}${
+      j.todo.length ? band("To do", j.todo.length) + j.todo.map((t) => `<div class="t"><div class="r"><div>${esc(t.text)}${facts(t)}</div></div></div>`).join("") : ""}${
+      j.rooms.length ? `<details class="fo"><summary><span>Still to install</span><small>${many(j.rooms.length, "room")}</small></summary>${j.rooms.map((r) => `<div class="t"><div class="r"><div>${esc(r.name)}<small>${esc(r.what)}</small></div>${r.pct > 0 ? `<span class="p">${r.pct}% done</span>` : ""}</div></div>`).join("")}</details>` : ""}${
+      j.done.length ? `<details class="fo"><summary>${TICK}<span>${j.done.length} done</span></summary>${j.done.map((f) => `<div class="t" id="i-${esc(f.id)}"><div class="r"><div>${esc(f.text)}${facts(f)}</div>${f.done === "checked" ? `<span class="ok">Checked</span>` : f.undo ? ask("undo", f.id, "Take it back") : ""}</div></div>`).join("")}</details>` : ""}${
+      j.pos.map((id) => { const l = p.po(id); return l ? `<a class="go" href="${esc(l)}">${j.pos.length > 1 ? esc(id) : "See your PO"}</a>` : ""; }).join("")}</section>`;
   };
-  const item = (i: ListItem) => {
-    if (i.kind !== "touch" || !i.id) return `<li class="plain"><div class="what">${esc(i.text)}</div>${meta(i)}</li>`;
-    const id = esc(i.id);
-    return `<li class="item${i.done ? " done" : ""}" id="i-${id}">
-          <div class="row">
-            <div class="txt"><div class="what">${esc(i.text)}</div>${meta(i)}</div>
-            ${i.done
-              ? `<div class="ok"><span class="tick" aria-hidden="true">&#10003;</span>${i.done === "checked" ? "Checked" : ""}</div>`
-              : `<form method="post"><input type="hidden" name="done" value="${id}"><button type="submit" class="btn">Done</button></form>`}
-          </div>
-          ${photos(i)}
-          ${i.done === "his" && i.undo ? `<form method="post" class="undo"><input type="hidden" name="undo" value="${id}"><button type="submit">Not done yet? Take it back</button></form>` : ""}
-        </li>`;
-  };
-  const part = (label: string, items: ListItem[], many: boolean) => (items.length ? `${many ? `<h3>${esc(label)}</h3>` : ""}<ul>${items.map(item).join("")}</ul>` : "");
-  /* (Dec 28) what's done leaves the list: "2 done" at the job's end, a tap opens it — never crossed out */
-  const jobs = o.jobs.map((j) => {
-    const open = j.items.filter((i) => !i.done), fin = j.items.filter((i) => i.done);
-    const rooms = open.filter((i) => i.kind === "room");
-    const touch = open.filter((i) => i.kind === "touch");
-    const todo = open.filter((i) => i.kind === "todo");
-    const many = [rooms, touch, todo].filter((x) => x.length).length > 1;
-    return `
-    <section class="job">
-      <h2>${esc(j.name)}</h2>
-      ${j.address || j.finish ? `<div class="sub2">${j.address ? `<a class="addr" href="${esc(mapsTo(j.address))}">${esc(j.address)}</a>` : ""}${j.address && j.finish ? " · " : ""}${j.finish ? `Finish by ${esc(j.finish)}` : ""}</div>` : ""}
-      ${part("Still to install", rooms, many)}${part("Touch-ups", touch, many)}${part("To do", todo, many)}
-      ${fin.length ? `<details class="fold"><summary><span class="tick" aria-hidden="true">&#10003;</span><span>${fin.length} done</span></summary><ul>${fin.map(item).join("")}</ul></details>` : ""}
-    </section>`;
-  }).join("");
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex">
-<title>${esc(o.name)}’s list · Cobblestone</title>
-<meta property="og:title" content="${esc(o.name)}’s list · Cobblestone">
-<meta property="og:description" content="${esc(sub)}${media.length ? " · photos and videos" : ""}">
-${firstPhoto ? `<meta property="og:image" content="${esc(firstPhoto)}">` : ""}
-<style>
-  :root { color-scheme: light; }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: #f4f1ec; color: #23221e; font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
-  main { max-width: 40rem; margin: 0 auto; padding: 20px 16px 40px; }
-  .brand { font-size: 13px; font-weight: 600; color: #7b766b; letter-spacing: .01em; }
-  h1 { margin: 4px 0 2px; font-size: 26px; line-height: 1.2; letter-spacing: -.02em; }
-  .sub { margin: 0 0 18px; color: #6f6a60; font-size: 15px; }
-  .job { background: #fff; border: 1px solid #e6e0d6; border-radius: 16px; padding: 14px 16px 8px; margin: 0 0 14px; }
-  h2 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
-  .sub2 { margin: 2px 0 4px; color: #6f6a60; font-size: 14px; }
-  .addr { color: #2650cf; text-decoration: none; }
-  h3 { margin: 12px 0 0; font-size: 13px; font-weight: 600; color: #7b766b; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li { padding: 11px 0; border-top: 1px solid #efeae2; }
-  h2 + ul li:first-child, .sub2 + ul li:first-child, h3 + ul li:first-child { border-top: 0; }
-  .row { display: flex; align-items: flex-start; gap: 12px; }
-  .txt { min-width: 0; flex: 1; }
-  .what { font-size: 16px; }
-  .meta { color: #6f6a60; font-size: 14px; }
-  .late { color: #c2410c; font-weight: 600; white-space: nowrap; }
-  .plain .what { color: #3a3833; }
-  .btn { appearance: none; border: 0; border-radius: 10px; background: #2650cf; color: #fff; font-family: inherit; font-size: 15px; font-weight: 600; line-height: 1; padding: 11px 18px; min-height: 42px; cursor: pointer; }
-  .btn:active { background: #1f43ad; }
-  .done .what { color: #57534a; }
-  .fold { border-top: 1px solid #efeae2; }
-  .sub2 + .fold, h2 + .fold { border-top: 0; }
-  .fold summary { display: flex; align-items: center; gap: 8px; min-height: 46px; color: #6f6a60; font-size: 15px; cursor: pointer; list-style: none; }
-  .fold summary::-webkit-details-marker { display: none; }
-  .fold summary::after { content: ""; width: 7px; height: 7px; margin-left: auto; margin-right: 4px; border-right: 2px solid #a8a296; border-bottom: 2px solid #a8a296; transform: rotate(45deg) translate(-2px, -2px); }
-  .fold[open] summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
-  .fold .tick { width: 18px; height: 18px; font-size: 11px; }
-  .ok { display: inline-flex; align-items: center; gap: 6px; color: #1f6b45; font-weight: 600; font-size: 15px; white-space: nowrap; padding-top: 1px; }
-  .tick { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; background: #2c8a5b; color: #fff; font-size: 13px; }
-  .undo { margin-top: 6px; }
-  .undo button { appearance: none; border: 0; background: none; padding: 4px 0; color: #2650cf; font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1.2; cursor: pointer; }
-  .media { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-top: 8px; }
-  .media img, .media video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; background: #ece7df; }
-  .media a { display: block; }
-  .foot { margin: 6px 2px 0; color: #8b867c; font-size: 13px; }
-</style></head>
-<body><main>
-  <div class="brand">Cobblestone</div>
-  <h1>${esc(o.name)}’s list</h1>
-  <p class="sub">${esc(sub)}</p>
-  ${all.length ? jobs : ""}
-  ${all.some((i) => i.kind === "touch") ? `<p class="foot">Tap Done when one is finished. The office sees it right away.</p>` : ""}
-</main></body></html>`;
+  const soon = w.soon.length ? `<h2 class="sec">Coming up</h2><section class="card">${w.soon.map((j) => { const l = (j.pos[0] && p.po(j.pos[0])) || (j.address ? mapsTo(j.address) : ""), in1 = `<span><b>${esc(j.name)}</b>${j.place ? esc(j.place) : ""}</span><em${j.start ? ` class="d"` : ""}>${j.stand === "hold" ? "On hold" : j.start ? esc(dayOn(j.start)) : "No date yet"}</em>`; return l ? `<a class="cu" href="${esc(l)}">${in1}</a>` : `<div class="cu">${in1}</div>`; }).join("")}</section>` : "";
+  const wait = w.wait.map((x) => { const l = p.po(x.po); return `<section class="card nw"><span>New PO for you<b>${esc(x.job)}</b></span>${l ? `<a class="btn yes" href="${esc(l)}">Open it</a>` : ""}</section>`; }).join("");
+  const words = w.left ? `${many(w.left, "thing")} to fix${busy.length > 1 ? ` on ${many(busy.length, "job")}` : busy[0] ? ` at ${busy[0].name}` : ""}.` : w.jobs.some((j) => j.todo.length || j.rooms.length) ? "Here’s what’s left for you." : w.jobs.some((j) => j.done.length) ? "All done. Thank you! The office checks it next." : "Nothing to fix right now. Thank you!";
+  return shell({
+    title: "Your work · Cobblestone", sub: words, cls: "wk", css: CSS, ...(first ? { image: first.url } : {}), head: `<h1>Hi ${esc(p.name)}</h1><p>${esc(words)}</p>${hisTabs("work", p.tabs, w.left)}`,
+    body: `${wait}${w.jobs.map(job).join("")}${w.left ? `<p class="ft1">Tap Done when one is finished. The office sees it right away.</p>` : ""}${soon}${!wait && !w.jobs.length && !soon ? `<section class="card none">Nothing here right now. Your jobs show up here once you accept their PO.</section>` : ""}`,
+  });
 }
-

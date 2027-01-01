@@ -1,14 +1,17 @@
-/* (Dec 8) An installer's list on a page of its own — the link that goes with his list on WhatsApp. No sign-in: the
- * link itself is the key (his name and a code only the server can make). It shows his list as it was sent: on each
- * job what's still to install, his touch-ups — what, where, its photos and videos (good for a week from when the page
- * is opened) and a Done button — and his to-dos. Done: the touch-up is fixed, to be checked (the office's app sees it
- * right away; the site manager gets it to check). A list sent before this: his touch-ups. Nothing else of the
- * company's is on it. */
+/* (Dec 8) An installer's own page: the link that goes with his list on WhatsApp. No sign-in: the link itself is the key (his name and a code
+ * only the server can make), his alone, always the same one. On each of his jobs what's left for him: what to fix, with its photos and videos
+ * (good for a week from when the page is opened) and Done on each, his to-dos, what's still to install. Done: it's fixed, to be checked (the
+ * office's app sees it right away; the site manager gets it to check).
+ * (Dec 31) As it is when he opens it, not as it was when it was sent: what's added later is on it. With when he's on each job, a PO that waits
+ * for his yes, and his bill beside it (lib/bill.server). What's his: tileos/lib/hiswork. Nothing else of the company's is on it */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { cleanSentList, type SentList } from "./listtypes";
-import { renderList, esc, cap, type ListMedia, type ListItem, type ListJob } from "./listpage";
-export type { ListMedia, ListItem, ListJob };
+import { renderList, type ListMedia } from "./listpage";
+import { renderNoPO } from "./popage";
+import { poToken } from "./po.server";
+import { billToken } from "./bill.server";
+import { hisWork, type HisIn } from "@/tileos/lib/hiswork";
 export { renderList };
 
 const db = () => supabaseAdmin as any;
@@ -46,91 +49,72 @@ async function loadList(who: string): Promise<SentList | null> {
   try { return cleanSentList(JSON.parse(await data.text())) || null; } catch { return null; }
 }
 
-/* ---------------- the page ---------------- */
-const dayWords = () => { try { return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }).format(new Date()); } catch { return ""; } };
-
 /* ---------------- what's his, from the company's records ---------------- */
-async function rows(collection: string, ids?: string[]): Promise<{ id: string; data: any }[]> {
-  const out: { id: string; data: any }[] = [];
-  for (let from = 0; from < 20000; from += 1000) {
-    let q = db().from("tileos_records").select("id,data").eq("collection", collection);
-    if (ids) q = q.in("id", ids.slice(0, 500));
-    const { data, error } = await q.order("id").range(from, from + 999);
-    if (error) throw new Error(error.message);
-    out.push(...(data || []));
-    if (!data || data.length < 1000 || ids) break;
-  }
-  return out.filter((r) => r.data && !String(r.id).startsWith("__"));
+const T = "tileos_records";
+type Row = { id: string; data: any };
+async function ask(collection: string, by: (q: any) => any): Promise<Row[]> {
+  const { data, error } = await by(db().from(T).select("id,data").eq("collection", collection)).limit(1000);
+  if (error) throw new Error(error.message);
+  return ((data || []) as Row[]).filter((r) => r.data && !String(r.id).startsWith("__"));
 }
+const byIds = (collection: string, ids: string[]) => (ids.length ? ask(collection, (q) => q.in("id", ids.slice(0, 500))) : Promise.resolve([] as Row[]));
 const isVideo = (f: { name?: string; type?: string }) => /^video\//i.test(f.type || "") || /\.(mov|mp4|m4v|webm|3gp)$/i.test(f.name || "");
-/** his first name — the way the list says it ("Hi Jose") */
+/** his first name, the way the office says it ("Hi Jose") */
 const nameOf = (who: string, m?: { first?: string }) => String(m?.first || "").trim() || who.charAt(0).toUpperCase() + who.slice(1);
 const openNow = (p: any) => p?.status === "open" || p?.status === "working";
-const doneOf = (p: any): ListItem["done"] => (p?.status === "verified" ? "checked" : p?.status === "verify" ? "his" : undefined);
+const day = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 
-/** each photo and video of these touch-ups: a link good for a week */
-async function mediaOf(punch: any[]): Promise<(p: any) => ListMedia[]> {
-  const ids = [...new Set(punch.flatMap((p) => (Array.isArray(p.media) ? p.media : []).map(String)))];
-  const files = ids.length ? (await rows("files", ids)).map((r) => r.data).filter((f) => f?.path) : [];
-  const paths = files.map((f) => String(f.path));
-  const urls = new Map<string, string>();
-  if (paths.length) {
-    const { data } = await db().storage.from(BUCKET).createSignedUrls(paths, WEEK);
-    (data || []).forEach((d: any) => { if (d?.signedUrl && d?.path) urls.set(d.path, d.signedUrl); });
-  }
-  const fileOf = new Map(files.map((f) => [String(f.id), f]));
-  return (p) => (Array.isArray(p.media) ? p.media : []).map((m: string) => fileOf.get(String(m))).filter(Boolean)
-    .map((f: any) => ({ kind: isVideo(f) ? "video" as const : "photo" as const, url: urls.get(String(f.path)) || "" })).filter((m: ListMedia) => m.url);
+/** everything on him: what was given to him by name, then the jobs of all that */
+async function readHis(who: string): Promise<HisIn> {
+  const [punch, said, tasks, bookings, pos, prep, crew] = await Promise.all([
+    ask("punch", (q) => q.eq("data->>owner", who)), ask("punch", (q) => q.eq("data->>byLinkWho", who)), ask("tasks", (q) => q.eq("data->>owner", who).eq("data->>state", "now")),
+    ask("bookings", (q) => q.eq("data->>crew", who)), ask("ipos", (q) => q.eq("data->>crew", who)), ask("prep", (q) => q.eq("data->>installer", who)), ask("jobs", (q) => q.eq("data->>crew", who)),
+  ]);
+  const ids = Array.from(new Set([...[...punch, ...said, ...tasks, ...bookings, ...pos].map((r) => String(r.data.jobId || "")), ...prep.map((r) => String(r.id)), ...crew.map((r) => String(r.id))].filter(Boolean)));
+  const [jobs, rooms, preps, free] = await Promise.all([byIds("jobs", ids), byIds("rooms", ids), byIds("prep", ids), ids.length ? ask("punch", (q) => q.in("data->>jobId", ids.slice(0, 500)).is("data->>owner", null)) : []]);
+  const fix = new Map([...punch, ...said, ...free].map((r) => [String(r.data.id || r.id), { ...r.data, id: String(r.data.id || r.id), jobId: String(r.data.jobId) }]));
+  return {
+    who, today: day(), jobs: jobs.map((r) => ({ ...r.data, id: String(r.data.id || r.id), name: String(r.data.name || "A job") })), rooms: Object.fromEntries(rooms.map((r) => [String(r.id), Array.isArray(r.data) ? r.data : []])),
+    installer: Object.fromEntries(preps.map((r) => [String(r.id), r.data.installer && r.data.installer !== "tbd" ? String(r.data.installer) : undefined])),
+    bookings: bookings.map((r) => r.data), punch: Array.from(fix.values()) as HisIn["punch"], tasks: tasks.map((r) => r.data), pos: pos.map((r) => r.data),
+  };
+}
+/** each photo and video of these: a link good for a week */
+async function mediaOf(ids: string[]): Promise<(id: string) => ListMedia | undefined> {
+  const files = (await byIds("files", Array.from(new Set(ids)))).filter((r) => r.data?.path), paths = files.map((r) => String(r.data.path)), urls = new Map<string, string>();
+  for (let i = 0; i < paths.length; i += 100) { const { data } = await db().storage.from(BUCKET).createSignedUrls(paths.slice(i, i + 100), WEEK); (data || []).forEach((d: any) => { if (d?.signedUrl && d?.path) urls.set(d.path, d.signedUrl); }); }
+  const at = new Map(files.map((r) => [String(r.data.id || r.id), r.data]));
+  return (id) => { const f = at.get(id), url = f && urls.get(String(f.path)); return url ? { kind: isVideo(f) ? "video" : "photo", url } : undefined; };
+}
+/** his bill's page beside it, once there's a PO of his to bill on (or a bill) */
+export function pagesOf(who: string, bills: boolean): { work?: string; bill?: string } {
+  const l = listToken(who), b = bills ? billToken(who) : null;
+  return { ...(l ? { work: `/l/${l}` } : {}), ...(b ? { bill: `/p/${b}` } : {}) };
+}
+/** how many things are left for him to fix: on the tab beside his bill */
+export async function leftFor(who: string): Promise<number> {
+  const { count } = await db().from(T).select("id", { count: "exact", head: true }).eq("collection", "punch").eq("data->>owner", who).in("data->>status", ["open", "working"]);
+  return count || 0;
 }
 
-const page = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+/* ---------------- the page ---------------- */
+const page = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer" } });
+const GONE = "This link isn’t right. Ask the office for a new one.";
 
-/** the page for a link — or a plain "not here" when the link isn't a real one */
+/** the page for a link, or a plain "not here" when the link isn't a real one */
 export async function listPage(token: string): Promise<Response> {
   const who = whoOfToken(token);
-  if (!who) return page(renderNone(), 404);
+  if (!who) return page(renderNoPO(GONE), 404);
   try {
-    const sent = await loadList(who).catch(() => null);
-    const team = await rows("team", [who]).catch(() => []);
-    if (sent && sent.jobs.length) {
-      /* his list as it was sent: each touch-up as it is now (done, its photos and videos); one taken off since isn't */
-      const ids = [...new Set(sent.jobs.flatMap((j) => j.lines.map((l) => l.punch).filter((x): x is string => !!x)))];
-      const live = ids.length ? await rows("punch", ids) : [];
-      const byId = new Map(live.map((r) => [String(r.data?.id ?? r.id), r.data]));
-      const media = await mediaOf(live.map((r) => r.data));
-      const jobs: ListJob[] = sent.jobs.map((j) => ({
-        name: j.name, address: j.address, finish: j.finish,
-        items: j.lines.flatMap((l): ListItem[] => {
-          if (l.kind !== "touch" || !l.punch) return [{ kind: l.kind === "touch" ? "todo" : l.kind, text: l.what, when: l.when, late: l.late, media: [] }];
-          const p = byId.get(l.punch);
-          if (!p) return [];
-          const done = doneOf(p);
-          return [{ kind: "touch", id: l.punch, text: cap(String(p.text || l.what).trim()), where: p.where && p.where !== "To place" ? String(p.where) : l.where, when: done ? undefined : l.when, late: !done && l.late, media: media(p), done, undo: done === "his" && p.byLinkWho === who }];
-        }),
-      })).filter((j) => j.items.length);
-      return page(renderList({ name: sent.name || nameOf(who, team[0]?.data), jobs, day: dayWords() }));
-    }
-    /* sent before the list was kept: his touch-ups, still to fix (and the ones he's just said are done) */
-    const punch = (await rows("punch")).map((r) => r.data).filter((p) => p.owner === who && (openNow(p) || (p.status === "verify" && p.byLinkWho === who)));
-    const jobIds = [...new Set(punch.map((p) => String(p.jobId)))];
-    const jobs = jobIds.length ? await rows("jobs", jobIds) : [];
-    const media = await mediaOf(punch);
-    const jobOf = new Map(jobs.map((r) => [String(r.id), r.data]));
-    const list: ListJob[] = jobIds.map((id) => {
-      const j = jobOf.get(id) || {};
-      return {
-        name: String(j.name || "A job"),
-        address: j.address && j.address !== j.name ? String(j.address) : undefined,
-        items: punch.filter((p) => String(p.jobId) === id).map((p): ListItem => {
-          const done = doneOf(p);
-          return { kind: "touch", id: String(p.id), text: cap(String(p.text || "").trim()), where: p.where && p.where !== "To place" ? String(p.where) : undefined, media: media(p), done, undo: done === "his" };
-        }),
-      };
-    }).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    return page(renderList({ name: nameOf(who, team[0]?.data), jobs: list, day: dayWords() }));
+    const [his, team] = await Promise.all([readHis(who), byIds("team", [who]).catch(() => [] as Row[])]), work = hisWork(his);
+    const media = await mediaOf(work.jobs.flatMap((j) => j.fix.flatMap((f) => f.media)));
+    return page(renderList({
+      name: nameOf(who, team[0]?.data), work, media, po: (id) => { const t = poToken(id, who); return t ? `/p/${t}` : undefined; },
+      tabs: pagesOf(who, his.pos.some((p) => p.status === "Accepted" || p.status === "Sent")),
+    }));
   } catch (e) {
     console.error("list page failed", e);
-    return page(renderNone("This list can’t be opened right now. Try again in a minute."), 500);
+    return page(renderNoPO("This can’t be opened right now. Try again in a minute."), 500);
   }
 }
 
@@ -138,16 +122,16 @@ export async function listPage(token: string): Promise<Response> {
  *  sent him, or his). Then back to the page, on that touch-up */
 export async function listTick(token: string, form: { done?: string; undo?: string }): Promise<Response> {
   const who = whoOfToken(token);
-  if (!who) return page(renderNone(), 404);
+  if (!who) return page(renderNoPO(GONE), 404);
   const id = String(form.done || form.undo || "");
   const back = new Response(null, { status: 303, headers: { location: `/l/${encodeURIComponent(token)}${/^[\w.:-]{1,80}$/.test(id) ? `#i-${encodeURIComponent(id)}` : ""}`, "cache-control": "no-store" } });
   if (!/^[\w.:-]{1,80}$/.test(id)) return back;
   try {
-    const sent = await loadList(who).catch(() => null);
-    const onHis = !!sent?.jobs.some((j) => j.lines.some((l) => l.punch === id));
-    const [row] = await rows("punch", [id]);
-    const p = row?.data;
-    if (!p || !(onHis || p.owner === who)) return back;
+    const [row] = await byIds("punch", [id]), p = row?.data;
+    if (!p) return back;
+    /* his: given to him, on the list that was sent him, or nobody's yet on a job of his */
+    const mine = p.owner === who || p.byLinkWho === who || !!(await loadList(who).catch(() => null))?.jobs.some((j) => j.lines.some((l) => l.punch === id)) || (!p.owner && hisWork(await readHis(who)).jobs.some((j) => j.fix.some((f) => f.id === id)));
+    if (!mine) return back;
     let next: any = null;
     if (form.done && openNow(p)) next = { ...p, status: "verify", byLink: new Date().toISOString(), byLinkWho: who, byLinkFrom: p.status };
     else if (form.undo && p.status === "verify" && p.byLinkWho === who) {
@@ -162,9 +146,4 @@ export async function listTick(token: string, form: { done?: string; undo?: stri
     console.error("list tick failed", e);
   }
   return back;
-}
-export function renderNone(words = "This link isn’t a list anymore. Ask the office for a new one."): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Cobblestone</title>
-<style>body{margin:0;background:#f4f1ec;color:#23221e;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}main{max-width:40rem;margin:0 auto;padding:28px 16px}.brand{font-size:13px;font-weight:600;color:#7b766b}p{background:#fff;border:1px solid #e6e0d6;border-radius:16px;padding:18px 16px;color:#6f6a60}</style></head>
-<body><main><div class="brand">Cobblestone</div><p>${esc(words)}</p></main></body></html>`;
 }

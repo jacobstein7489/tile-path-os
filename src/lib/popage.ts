@@ -6,7 +6,7 @@
  * Cobblestone's green, the work area by area (tap one to open it), one button at the bottom */
 import { areaParts, byFloor, underFloor } from "./estheads";
 import { memoAll, pieces } from "./memo";
-import { esc } from "./visitpage";
+import { esc } from "./esc";
 import { cash, cashLike, stampOf, sumOf, unitOf, type Line } from "./poline";
 import { noPriceYet } from "./unpaid";
 
@@ -40,6 +40,7 @@ const CSS = `
   .tag { margin-left: auto; font-size: 15px; font-weight: 400; color: #b3c9bd; text-align: right; }
   .hd h1 { margin-top: 22px; font-size: 25px; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; } .hd h1 + a, .hd h1 + span { margin-top: 5px; }
   .hd .in > a, .hd .in > span { display: block; color: #b3c9bd; font-size: 15px; text-decoration: none; overflow-wrap: anywhere; }
+  .tb { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; max-width: 26rem; margin-top: 18px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,.2); } .tb a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border-radius: 10.5px; color: #dfe8e2; font-weight: 600; text-decoration: none; -webkit-tap-highlight-color: transparent; } .tb .on { background: #f7f4ed; color: #243d33; } .tb i { min-width: 22px; padding: 0 6px; border-radius: 11px; background: #d9b45a; font-style: normal; font-size: 14px; line-height: 22px; text-align: center; color: #2b2410; }
   .pay { margin-top: 20px; font-size: 15px; color: #dfe8e2; } .sum { font-size: 40px; font-weight: 700; line-height: 1.12; letter-spacing: -.025em; font-variant-numeric: tabular-nums; } .share { margin-top: 4px; font-size: 15px; color: #b3c9bd; }
   .card { background: #fff; border: 1px solid #e6e0d6; border-radius: 18px; margin: 0 0 14px; overflow: hidden; } .pad { padding: 16px; }
   .hi { margin: 4px 4px 14px; font-size: 17px; line-height: 1.4; } .hint { margin: 0 4px 12px; font-size: 15px; color: #6f6a60; }
@@ -86,10 +87,17 @@ const CSS = `
   .said { border-radius: 18px; padding: 15px 18px; margin: 0 0 14px; font-size: 17px; font-weight: 600; } .said p { margin: 3px 0 0; font-size: 16px; font-weight: 400; } .said ul { margin: 6px 0 0; padding-left: 18px; font-size: 16px; font-weight: 400; }
   .said.ok { background: #dfece5; color: #243d33; } .said.nay { background: #ebe5da; color: #44413a; } .said.new { background: #fbefd9; color: #7a4a08; }
   @media (min-width: 700px) { main { padding-top: 22px; } .hd { border-radius: 0; } .in { padding: 26px 20px 30px; } .hd h1 { font-size: 30px; } .hd > svg { right: 6%; height: 360px; bottom: -90px; } }`;
-export const shell = (o: { title: string; sub?: string; head?: string; /** on the right of our name: which PO it is */ tag?: string; body: string; bar?: string; /** a page with a look of its own */ cls?: string; css?: string }) => `<!doctype html>
+export const shell = (o: { title: string; sub?: string; head?: string; /** on the right of our name: which PO it is */ tag?: string; body: string; bar?: string; /** a page with a look of its own */ cls?: string; css?: string; /** the picture WhatsApp shows with its link */ image?: string }) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#2c4a3e">
-<title>${esc(o.title)}</title><meta property="og:site_name" content="Cobblestone"><meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(o.sub || "Cobblestone Tile Installation")}"><meta property="og:image" content="${SITE}/icons/icon-512.png"><link rel="icon" href="/favicon.ico"><style>${CSS}${o.css || ""}</style></head>
+<title>${esc(o.title)}</title><meta property="og:site_name" content="Cobblestone"><meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(o.sub || "Cobblestone Tile Installation")}"><meta property="og:image" content="${esc(o.image || `${SITE}/icons/icon-512.png`)}"><link rel="icon" href="/favicon.ico"><style>${CSS}${o.css || ""}</style></head>
 <body${o.cls ? ` class="${o.cls}"` : ""}><header class="hd">${STONE}<div class="in"><div class="logo">${STONE}Cobblestone${o.tag ? `<span class="tag">${esc(o.tag)}</span>` : ""}</div>${o.head || ""}</div></header><main${o.bar ? ` class="has"` : ""}>${o.body}</main>${o.bar ? `<div class="bar">${o.bar}</div>` : ""}</body></html>`;
+/** (Dec 31) an installer's two pages are one: what's left for him, and his bill. Whichever link he has, the other is a tab beside it */
+export type HisPages = { work?: string; bill?: string };
+export const hisTabs = (on: "work" | "bill", o: HisPages | undefined, left = 0) => {
+  if (!o?.work || !o.bill) return "";
+  const one = (k: "work" | "bill", words: string, more = "") => `<a${on === k ? ` class="on" aria-current="page"` : ` href="${esc(o[k])}"`}>${words}${more}</a>`;
+  return `<nav class="tb">${one("work", "Your work", left ? `<i>${left}</i>` : "")}${one("bill", "Your bill")}</nav>`;
+};
 /** the green top: the job, where, when, then how much */
 export const head = (p: { job: string; address?: string; start?: string }, pay: string, sum: number, o: { /** (html) how much of the estimate it is */ shareHtml?: string; live?: boolean } = {}) =>
   `<h1>${esc(p.job)}</h1>${p.address && p.address !== p.job ? `<a href="${esc(mapsTo(p.address))}">${esc(p.address)}</a>` : ""}${p.start ? `<span>Starts ${esc(p.start)}</span>` : ""}<div class="pay">${esc(pay)}</div><div class="sum"${o.live ? " data-total" : ""}>${money(sum)}</div>${o.shareHtml ? `<div class="share">${o.shareHtml}</div>` : ""}`;

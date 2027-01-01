@@ -59,7 +59,10 @@ export async function billsPage(token: string, q: { edit?: boolean; changed?: bo
     if (!crew) return page(renderNoPO("This link isn’t right. Ask the office for a new one."), 404);
     const { pos, bills, jobs, who } = await readAll(crew), open = openOne(bills)?.data, name = (id: string) => String(jobs.get(id)?.name || "Your job");
     const link = (p: PoRow) => { const t = poToken(p.id, crew); return t ? `/p/${t}` : undefined; };
+    /* (Dec 31) what's left for him is the other side of the same page */
+    const { leftFor, pagesOf } = await import("./list.server");
     const v: BillsPage = {
+      tabs: pagesOf(crew, true), left: await leftFor(crew).catch(() => 0),
       name: firstName(who, known(crew)) || "there", week: weekSaid(mondayOf(today())), checker: (await checkerOf()).name,
       jobs: jobLeft(pos, crew, bills, open?.id).map(({ p, left }) => ({ po: p.id, jobId: p.jobId, name: name(p.jobId), link: link(p), total: sumOf(withChanges(p)), left })),
       wait: pos.filter((p) => p.status === "Sent").map((p) => ({ name: name(p.jobId), link: link(p) })), open,

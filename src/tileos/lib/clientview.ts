@@ -6,6 +6,7 @@ import type { ClientAsk, ClientBill, ClientJob, ClientStand, ClientUpdate, Clien
 import type { DiaryEntry } from '@/tileos/data/field'
 import type { MoneyItem } from '@/tileos/data/work'
 import type { Job } from '@/tileos/data/model'
+import { beyond } from '@/lib/esc'
 import { roomStage } from './roomstage'
 import { sayDay } from './updatewords'
 
@@ -38,8 +39,6 @@ const dayWords = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: '
 const up1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const last = (c: string) => c.split(':').map((x) => x.trim()).filter(Boolean).pop() || c
 const plainAddr = (a?: string) => { const t = (a || '').trim(); return t && !/to confirm/i.test(t) ? t : undefined }
-/** what it says beyond the project's own name: "48 Harbor Lane" is at "Toms River, NJ 08753" */
-const beyond = (name: string, a: string) => { const n = name.trim().toLowerCase(); return a.toLowerCase() === n ? '' : a.toLowerCase().startsWith(n) && /^[\s,]/.test(a.slice(n.length)) ? a.slice(n.length).replace(/^[\s,]+/, '') : a }
 
 /** a change order that was sent to him and waits for his yes */
 export const coWaits = (m: Pick<MoneyItem, 'kind' | 'step' | 'state' | 'amount' | 'meta'>) => m.kind === 'change' && m.step < 0 && m.state === 'upcoming' && !!m.meta?.sent && !!m.amount

@@ -5,7 +5,7 @@
 import { esc } from "./visitpage";
 import { cashLike } from "./poline";
 import { billAsked, billSum, byJob, leftStamp, muchSaid, nowOf, PARTS, type BillLine, type CrewBill, type Left } from "./crewbill";
-import { areaWords, groupsOf, money, shell, told } from "./popage";
+import { areaWords, groupsOf, hisTabs, money, shell, told, type HisPages } from "./popage";
 import { memoAll } from "./memo";
 
 export type BillJob = { po: string; jobId: string; name: string; /** his PO's own page */ link?: string; /** all of it, and what's left to bill */ total: number; left: Left[] };
@@ -13,7 +13,7 @@ export type BillsPage = {
   name: string; /** "Dec 28 to Jan 2" */ week: string; /** who looks it over */ checker?: string;
   jobs: BillJob[]; /** POs he didn't accept yet */ wait?: { name: string; link?: string }[];
   /** the one he sent that nobody looked at yet, or that came back to him */ open?: CrewBill; /** the ones before, the newest first, with their weeks said */ past: (CrewBill & { said: string })[];
-  /** a job's name */ nameOf: Record<string, string>;
+  /** a job's name */ nameOf: Record<string, string>; /** (Dec 31) what's left for him is the tab beside it, and how many things to fix */ tabs?: HisPages; left?: number;
 };
 const CSS = `
   .bl .hd h1 { font-size: 27px; } .bl .hd p { margin-top: 6px; font-size: 16px; line-height: 1.4; color: #c5d6cc; max-width: 30rem; } .bl main.has { padding-bottom: 116px; }
@@ -65,7 +65,7 @@ export function billLines(b: Pick<CrewBill, "lines">, nameOf: Record<string, str
 }
 const STEPS = ["Sent", "Checked", "Approved", "Paid"];
 export function renderBills(p: BillsPage, o: { edit?: boolean; changed?: boolean; failed?: boolean; none?: boolean } = {}): string {
-  const b = p.open, sent = b?.state === "sent" && !o.edit, picked = new Map((b?.lines || []).filter((l) => !l.extra).map((l) => [l.id, l]));
+  const tabs = hisTabs("bill", p.tabs, p.left), b = p.open, sent = b?.state === "sent" && !o.edit, picked = new Map((b?.lines || []).filter((l) => !l.extra).map((l) => [l.id, l]));
   const jobs = p.jobs.filter((j) => j.left.some((l) => l.amount > 0)), left = p.jobs.flatMap((j) => j.left), extras = (b?.lines || []).filter((l) => l.extra);
   const names = Array.from(new Map(p.jobs.map((j) => [j.jobId, j.name])));
   const extra = (l?: BillLine) => `<div class="xr">${names.length > 1 ? `<select name="xj" aria-label="Which job">${names.map(([id, n]) => `<option value="${esc(id)}"${l?.jobId === id ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>` : `<input type="hidden" name="xj" value="${esc(names[0]?.[0] || "")}">`}<input name="xw" maxlength="200" placeholder="What did you do?" aria-label="What did you do" value="${esc(l?.item || "")}"><input name="xa" inputmode="decimal" autocomplete="off" placeholder="$" aria-label="How much for it" value="${l ? f2(l.amount) : ""}"></div>`;
@@ -74,7 +74,7 @@ export function renderBills(p: BillsPage, o: { edit?: boolean; changed?: boolean
   const said = `${o.changed ? `<div class="said new">The office changed something on your PO. Please check it again.</div>` : ""}${o.failed ? `<div class="said new">It didn’t go through. Please try again.</div>` : ""}${o.none ? `<div class="said new">Check off what you finished first.</div>` : ""}`;
   if (sent) {
     return shell({
-      title: "Your bill", cls: "bl", css: CSS, tag: p.week, head: `<h1>Your bill is in</h1><div class="pay">Thank you, ${esc(p.name)}</div><div class="sum">${money(billAsked(b!))}</div>`,
+      title: "Your bill", cls: "bl", css: CSS, tag: p.week, head: `<h1>Your bill is in</h1><div class="pay">Thank you, ${esc(p.name)}</div><div class="sum">${money(billAsked(b!))}</div>${tabs}`,
       body: `${said}<section class="card now"><div class="pad"><div class="stp">${STEPS.map((t, i) => `<span${i ? "" : ` class="on"`}>${t}</span>`).join("")}</div><p>${p.checker ? `${esc(p.checker)} looks it over next.` : "The office looks it over next."}</p></div>${billLines(b!, p.nameOf)}${b!.note ? `<div class="vl"><span><small>Your note</small>${esc(b!.note)}</span></div>` : ""}<a class="edit" href="?edit=1">Change my bill</a></section>${past}`,
     });
   }
@@ -85,7 +85,7 @@ export function renderBills(p: BillsPage, o: { edit?: boolean; changed?: boolean
     : `<section class="card none">${p.jobs.length ? "Everything on your POs is billed." : "You don’t have an accepted PO yet. Once you accept one, its work is here to bill."}</section>`;
   return shell({
     title: "Your bill", sub: "Check off what you finished this week, and send it.", cls: "bl", css: CSS, tag: p.week,
-    head: `<h1>What did you finish?</h1><p>Hi ${esc(p.name)}. Check off the work you did this week, and send it. You get paid by your PO.</p>`,
+    head: `<h1>What did you finish?</h1><p>Hi ${esc(p.name)}. Check off the work you did this week, and send it. You get paid by your PO.</p>${tabs}`,
     body: `${said}${back}${form}${wait}${past}<script>${SCRIPT}</script>`,
     bar: jobs.length ? `<div class="ft"><span>Your bill<b data-total>${money(b ? billAsked(b) : 0)}</b></span><button class="btn yes" form="f" data-send>Send my bill</button></div>` : "",
   });

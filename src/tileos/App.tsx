@@ -125,7 +125,7 @@ import { TileInModal } from './features/tilein'
 import { RoomFinishModal } from './features/roomfinish'
 import { FloorsModal } from './features/roomedit'
 import { QbScopeModal } from './features/qbscopeui'
-import { SendListModal, SubPageModal } from './features/sendlist'
+import { SendListModal } from './features/sendlist'
 import { HandTouchupsModal } from './features/handtouch'
 import { ReviewModal } from './features/review'
 import { RoundsModal } from './features/rounds'
@@ -276,7 +276,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'record': return <RecordModal jobId={m.jobId} type={m.type} where={m.where} title={m.title} meetKind={m.meetKind} forTask={m.forTask} level={level} />
     case 'event': return <EventModal id={m.id} level={level} notes={!!m.notes} />
     case 'crewbill': return <CrewBillModal id={m.id} level={level} />
-    case 'billpage': return <BillPageModal crew={m.crew} level={level} />
+    case 'billpage': return <BillPageModal crew={m.crew} side={m.side} level={level} />
     case 'crewbillnew': return <BillNewModal crew={m.crew} before={m.before} level={level} />
     case 'layout': return <LayoutModal jobId={m.jobId} room={m.room} surface={m.surface} tile={m.tile} level={level} />
     case 'layouts': return <LayoutsModal jobId={m.jobId} level={level} />
@@ -314,7 +314,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'notify': return <NotifyModal level={level} at={m.at} />
     case 'checkin': return <CheckInModal who={m.who} level={level} />
     case 'sendlist': return <SendListModal who={m.who} by={m.by} from={m.from} level={level} />
-    case 'subpage': return <SubPageModal who={m.who} link={m.link} level={level} />
     case 'handtouch': return <HandTouchupsModal who={m.who} back={m.back} level={level} />
     case 'review': return <ReviewModal who={m.who} level={level} />
     case 'nobodylist': return <NobodyModal level={level} />
