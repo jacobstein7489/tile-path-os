@@ -94,6 +94,8 @@ export function sendToCheck(ipoId: string, lines?: IPOLine[], /** the estimates 
 }
 /** (Dec 28, 19:19, Jacob: "it says check the PO, opens up a 404 message") the links go to the published site. The page they
  *  open isn't on it yet (it wasn't published since): nothing goes out, and it's said what to do. Asked before every send */
+/** (Dec 31) a button whose link isn't here: why, and what to do */
+export async function noLink() { if (await pagesReady()) showPop({ title: 'The link isn’t ready', sub: 'Try it again in a minute.', tone: 'warn' }) }
 export async function pagesReady(): Promise<boolean> {
   if (!REAL.pagesLive || (await REAL.pagesLive())) return true
   showPop({ title: 'Not sent yet. Publish Tile OS first', sub: 'The page in the link isn’t on your published site yet. In Lovable press Publish, then Publish changes. Then send it again.', tone: 'warn' })

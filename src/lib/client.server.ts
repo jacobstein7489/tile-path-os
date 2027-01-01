@@ -86,7 +86,7 @@ async function hisOf(w: Whose): Promise<His | null> {
   const c = id ? await rowOf("clients", id) : undefined;
   /* "Private customer" is a good many people: none of them sees the others, so there's no page for all of it. And one project's own page is
      only for those */
-  if (!c || isMany(String(c.name || "")) !== "job" in w) return null;
+  if (alone === null || ("job" in w ? !alone || (c && !isMany(String(c.name || ""))) : !c || isMany(String(c.name || "")))) return null;
   let jobs = alone ? [{ ...alone, id: String(alone.id || (w as { job: string }).job) }] : [];
   if (!alone) {
     const { data, error } = await db().from(T).select("id,data").eq("collection", "jobs").eq("data->>clientId", id).limit(1000);
@@ -95,7 +95,7 @@ async function hisOf(w: Whose): Promise<His | null> {
   }
   const own = new Set(jobs.map((j: any) => j.qb?.upgrades).filter(Boolean).map(String));
   return {
-    id, c, name: String((alone ? alone.name : c.name) || "Your project"), one: !!alone, jobs, ids: jobs.map((j: any) => j.id),
+    id, c: c || {}, name: String((alone ? alone.name : c.name) || "Your project"), one: !!alone, jobs, ids: jobs.map((j: any) => j.id),
     qbIds: Array.from(new Set([alone ? "" : c.qbId, ...jobs.map((j: any) => j.qb?.contract)].filter(Boolean).map(String))).filter((x) => /^\d{1,20}$/.test(x) && !own.has(x)),
   };
 }

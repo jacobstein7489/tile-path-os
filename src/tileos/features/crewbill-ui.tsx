@@ -20,6 +20,7 @@ import { areaParts, byFloor, underFloor } from '@/lib/estheads'
 import { billAsked, billSum, byJob, muchSaid, nowOf, payOf, PARTS, weekSaid, type BillLine, type CrewBill, type Left } from '@/lib/crewbill'
 import { EstTag } from './qbestlist'
 import { Say, SumBar, SumRow, WorkCard } from './greenwin'
+import { noLink } from './pocheck'
 import { PoShell } from './poview'
 import { phoneOf } from './ordered'
 import { SendButton, type OwnMsg } from './ownwa'
@@ -36,7 +37,8 @@ const when = (iso: string) => `${md(dayHere(iso) || TODAY)}, ${clock(iso)}`
 /** his page for his bills: always the same link */
 export function useBillLink(crew?: string): string | undefined {
   const [got, setGot] = React.useState<{ crew: string; url: string }>()
-  React.useEffect(() => { let on = true; if (crew && REAL.billLink) void REAL.billLink(crew).then((url) => { if (on && url) setGot({ crew, url }) }); return () => { on = false } }, [crew])
+  /* (the links go to the published site: not there yet, there's no link, and pressing says why) */
+  React.useEffect(() => { let on = true; if (crew && REAL.billLink) void Promise.all([REAL.billLink(crew), REAL.pagesLive?.() ?? true]).then(([url, live]) => { if (on && url && live) setGot({ crew, url }) }); return () => { on = false } }, [crew])
   return got?.crew === crew ? got?.url : undefined
 }
 /** the button that asks him for this week's bill: his WhatsApp opens with it written, his page in it */
@@ -44,7 +46,7 @@ export function AskBill({ crew, className, size }: { crew: PersonKey; className?
   const s = useStore(), link = useBillLink(crew), phone = phoneOf(s, crew)
   const msg: OwnMsg | undefined = link && phone ? { name: short(crew), phone, text: askWords(crew, link), mark: { t: 'bill', crew } } : undefined
   /* no number for him: his page asks for it */
-  return <SendButton msg={msg} alone variant={size === 'line' ? 'secondary' : 'primary'} go={() => (phone ? undefined : s.open({ t: 'sub', id: crew }))} icon={phone ? <MessageCircle /> : undefined} className={className} data-ask-bill={crew}>{phone ? 'Ask him' : 'Add number'}</SendButton>
+  return <SendButton msg={msg} alone variant={size === 'line' ? 'secondary' : 'primary'} go={() => (phone ? void noLink() : s.open({ t: 'sub', id: crew }))} icon={phone ? <MessageCircle /> : undefined} className={className} data-ask-bill={crew}>{phone ? 'Ask him' : 'Add number'}</SendButton>
 }
 
 /** on the green: whose, one at a time */

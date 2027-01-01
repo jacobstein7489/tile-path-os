@@ -13,6 +13,7 @@ import { coWhat } from '@/tileos/lib/clientview'
 import { addToBill, approveChange, sendCO } from './flows'
 import { Say, SumRow, WorkCard } from './greenwin'
 import { EstTag, type TagCat } from './qbestlist'
+import { noLink } from './pocheck'
 import { PoShell } from './poview'
 import { SendButton } from './ownwa'
 import { emailWork, pageMail } from './mailout'
@@ -32,6 +33,7 @@ export function ChangeOrderModal({ id, level }: { id: string; level: number }) {
   const words = `${no} for ${job.name}`, msg = w && to && link ? pageMsg(s, w, to, link, words) : undefined
   /* priced, and on its way: on WhatsApp his chat opens with it; no phone: it's emailed */
   const send = () => {
+    if (w && REAL.cloud && !link) return void noLink()
     if (pricing) sendCO(id, price, { to: to?.name })
     setEdit(false)
     if (w && to && !to.phone && to.email && link) void emailWork([to.email], pageMail(s, { name: who, first: to.name.split(/\s+/)[0], link, asks: 1, one: words, sum: price || m.amount || 0 }))
@@ -65,8 +67,8 @@ export function ChangeOrderModal({ id, level }: { id: string; level: number }) {
     <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
       <span className={cn('mr-auto min-w-0 text-[0.9375rem] leading-snug max-sm:w-full empty:hidden', yes ? 'font-medium text-ok-700' : 'text-muted')} data-co-says>{yes ? m.note.split('. ')[0].replace(/\s*\((.*)\)$/, ', $1') : pricing ? (to || !price ? '' : `${who} has no phone or email yet`) : said ? '' : last ? `${last.text.replace(/^Priced at \$[\d,.]+, s/, 'S')}, ${last.date}` : ''}</span>
       {can && yes && m.step === 0 && m.state === 'todo' && <Button variant="primary" icon={<Plus />} onClick={() => addToBill(id)} className="max-sm:flex-1" data-co-bill>Put it on the next bill</Button>}
-      {can && !yes && !pricing && <><Button onClick={() => setBy('')} className="max-sm:flex-1" data-co-said>They said yes</Button>{said ? <Button variant="primary" onClick={() => setEdit(true)} className="max-sm:flex-1" data-co-change>Change the price</Button> : to?.phone ? <SendButton msg={msg} alone go={send} icon={<Send />} className="max-sm:flex-1" data-co-again>Send it again</SendButton> : to?.email ? <Button variant="primary" icon={<Send />} disabled={!!REAL.cloud && !link} onClick={send} className="max-sm:flex-1" data-co-again>Send it again</Button> : null}</>}
-      {can && pricing && <>{edit && <Button onClick={() => setEdit(false)} className="max-sm:flex-1">Cancel</Button>}{to || !w ? <SendButton msg={to?.phone ? msg : undefined} go={send} disabled={!price || (!!REAL.cloud && !link)} icon={<Send />} className="max-sm:flex-1" data-co-send>{price ? `Send it, ${fmtMoney(price)}` : 'Send it'}</SendButton> : <Button variant="primary" onClick={() => s.open('client' in w ? { t: 'newclient', id: w.client } : { t: 'jobcontact', jobId: job.id })} className="max-sm:flex-1" data-co-who>Add their phone</Button>}</>}
+      {can && !yes && !pricing && <><Button onClick={() => setBy('')} className="max-sm:flex-1" data-co-said>They said yes</Button>{said ? <Button variant="primary" onClick={() => setEdit(true)} className="max-sm:flex-1" data-co-change>Change the price</Button> : to?.phone ? <SendButton msg={msg} alone go={() => void noLink()} icon={<Send />} className="max-sm:flex-1" data-co-again>Send it again</SendButton> : to?.email ? <Button variant="primary" icon={<Send />} onClick={send} className="max-sm:flex-1" data-co-again>Send it again</Button> : null}</>}
+      {can && pricing && <>{edit && <Button onClick={() => setEdit(false)} className="max-sm:flex-1">Cancel</Button>}{to || !w ? <SendButton msg={to?.phone ? msg : undefined} go={send} disabled={!price} icon={<Send />} className="max-sm:flex-1" data-co-send>{price ? `Send it, ${fmtMoney(price)}` : 'Send it'}</SendButton> : <Button variant="primary" onClick={() => s.open('client' in w ? { t: 'newclient', id: w.client } : { t: 'jobcontact', jobId: job.id })} className="max-sm:flex-1" data-co-who>Add their phone</Button>}</>}
     </div>
   )
   return (

@@ -3,7 +3,7 @@
  * link, so one he got before is still good. A private customer isn't one person: each project of his has its own page */
 import * as React from 'react'
 import { ChevronDown, Copy, LogOut, Mail, Send } from 'lucide-react'
-import { useStore, type Store } from '@/tileos/store'
+import { meOf, useStore, type Store } from '@/tileos/store'
 import { Button } from '@/tileos/components/ui/core'
 import { Menu, MenuItem } from '@/tileos/components/ui/overlay'
 import { cn } from '@/tileos/lib/utils'
@@ -17,6 +17,7 @@ import { clientWords, isMany } from '@/lib/clientwords'
 import type { ClientView } from '@/lib/clientpage'
 import type { Job } from '@/tileos/data/model'
 import { emailWork, mailLive, pageMail } from './mailout'
+import { noLink } from './pocheck'
 import { PoShell } from './poview'
 import { Gets, still, Tabs, type Seen } from './sendpo'
 import { SendButton, type OwnMsg } from './ownwa'
@@ -54,7 +55,8 @@ const firstOf = (p?: Reach1) => { const f = (p?.name || '').split(/\s+/)[0]; ret
 /** the page's link, made on the server; the same one every time */
 export function usePageLink(w?: Whose): string | undefined {
   const key = w ? JSON.stringify(w) : '', [got, setGot] = React.useState<{ key: string; url: string }>()
-  React.useEffect(() => { let on = true; if (w && REAL.clientLink) void REAL.clientLink(w).then((url) => { if (on && url) setGot({ key, url }) }); return () => { on = false } }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  /* (the links go to the published site: not there yet, there's no link, and pressing says why) */
+  React.useEffect(() => { let on = true; if (w && REAL.clientLink) void Promise.all([REAL.clientLink(w), REAL.pagesLive?.() ?? true]).then(([url, live]) => { if (on && url && live) setGot({ key, url }) }); return () => { on = false } }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
   return got?.key === key ? got.url : undefined
 }
 /** his page worked out here: the sample company (the real one's is made on the server, with what QuickBooks has) */
@@ -94,6 +96,7 @@ export function ClientPageModal({ client, job, level }: { client?: string; job?:
   const words = clientWords({ first: firstOf(to), link: url, asks: asks.n, one: asks.one }), mail = pageMail(s, { name, first: firstOf(to) || 'there', link: url, asks: asks.n, one: asks.one, sum: asks.sum })
   const email = async () => {
     if (!to?.email || busy) return
+    if (REAL.cloud && !link) return void noLink()
     setBusy(true)
     const ok = await emailWork([to.email], mail)
     setBusy(false)
@@ -120,8 +123,8 @@ export function ClientPageModal({ client, job, level }: { client?: string; job?:
           {/* (a phone: one button to send it, the rest under More) */}
           {link && to && <span className="contents sm:hidden"><Menu align="start" width={240} trigger={<Button className="max-sm:flex-none sm:hidden" iconRight={<ChevronDown className="h-4 w-4" />} data-page-more>More</Button>}><MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => void copyText(link)}>Copy the link</MenuItem>{to.email && to.phone && <MenuItem icon={<Mail className="h-4 w-4" />} onSelect={() => void email()}>Email it</MenuItem>}</Menu></span>}
           {!people.length && <Button variant="primary" onClick={() => s.open('client' in w ? { t: 'newclient', id: w.client } : { t: 'jobcontact', jobId: w.job })} className="max-sm:flex-1" data-page-add>Add a phone or email</Button>}
-          {to?.email && <Button variant={to.phone ? 'secondary' : 'primary'} icon={<Mail />} disabled={busy || (!!REAL.cloud && !link)} onClick={() => void email()} className={cn('max-sm:flex-1', to.phone && 'max-sm:hidden')} data-page-mail>{busy ? 'Sending' : 'Email it'}</Button>}
-          {to?.phone && <SendButton msg={msg} alone go={() => showPop({ title: 'The link isn’t ready', sub: 'Try again in a minute.', tone: 'warn' })} icon={<Send />} className="max-sm:flex-1" data-page-send>Send to {firstOf(to) || who}</SendButton>}
+          {to?.email && <Button variant={to.phone ? 'secondary' : 'primary'} icon={<Mail />} disabled={busy} onClick={() => void email()} className={cn('max-sm:flex-1', to.phone && 'max-sm:hidden')} data-page-mail>{busy ? 'Sending' : 'Email it'}</Button>}
+          {to?.phone && <SendButton msg={msg} alone go={() => void noLink()} icon={<Send />} className="max-sm:flex-1" data-page-send>{firstOf(to) ? `Send to ${firstOf(to)}` : 'Send it'}</SendButton>}
         </div>
       }>
       {page.failed && seen === 'page' ? <div className="py-10 text-center text-[0.9375rem] text-muted" data-page-failed>Their page can’t be shown right now. Try again in a minute.</div>
@@ -132,7 +135,7 @@ export function ClientPageModal({ client, job, level }: { client?: string; job?:
 
 /** signed in the way a builder would be: there's nothing to sign in to, it's the page his link opens */
 export function PortalView() {
-  const s = useStore(), id = s.team.find((m) => m.role === 'client' && m.clientId && s.clients[m.clientId])?.clientId || Object.values(s.jobs).map((j) => j.clientId).find((c) => s.clients[c] && !isMany(s.clients[c].name)) || ''
+  const s = useStore(), mine = s.team.filter((m) => m.role === 'client' && m.clientId && s.clients[m.clientId]), id = (mine.find((m) => m.key === meOf('client')) || mine[0])?.clientId || Object.values(s.jobs).map((j) => j.clientId).find((c) => s.clients[c] && !isMany(s.clients[c].name)) || ''
   const page = useHisPage({ client: id })
   return (
     <div className="flex h-dvh flex-col bg-canvas" data-portal={id}>
