@@ -62,7 +62,7 @@ export function CrewsReportPage() {
         <span className="block break-words text-[0.875rem] leading-snug text-muted empty:hidden md:hidden">{[o.name, o.note].filter(Boolean).join(' · ')}</span>
       </span>
       <span className="min-w-0 break-words text-[0.875rem] leading-snug text-muted max-md:hidden">{o.note}</span>
-      <span className={cn('tnum text-[0.875rem] max-md:text-right', o.quiet ? 'text-muted' : 'text-ink')} data-crews-right>{o.right}</span>
+      <span className={cn('tnum text-[0.875rem] max-md:text-right', o.quiet ? 'text-muted' : 'text-ink')} data-crews-right>{/* nothing heard: a dash keeps the column on a computer, and a phone has no column */}{o.right === '–' ? <span className="max-md:hidden">–</span> : o.right}</span>
     </button>
   )
   const job = (id: string) => () => s.go({ page: 'job', id })

@@ -103,7 +103,7 @@ export function ProfitPage({ report = 'profit' }: { report?: MoneyReport }) {
   const lateSum = (r?.rows || []).reduce((n, x) => n + late60(x), 0)
   /* its boxes: what it comes to (a tap on the rest: only those) */
   const boxes = report === 'profit' ? [
-    { key: 'made', label: dated ? 'Profit' : 'Profit so far', count: books ? `${money(made)}${base > 0 ? ` · ${Math.round((made / base) * 100)}%` : ''}` : '—', icon: <CircleDollarSign />, color: 'green' as const, on: view === 'made', onClick: () => setView('made') },
+    { key: 'made', /* (Jan 1) the share is in its words: on a phone the sum stays on one line */ label: `${dated ? 'Profit' : 'Profit so far'}${books && base > 0 ? `, ${Math.round((made / base) * 100)}%` : ''}`, count: books ? money(made) : '—', icon: <CircleDollarSign />, color: 'green' as const, on: view === 'made', onClick: () => setView('made') },
     { key: 'losing', label: 'Losing money', count: books ? low.length : '—', icon: <TriangleAlert />, color: 'red' as const, on: view === 'losing', onClick: pick('losing', 'made') },
     /* QuickBooks and Tile OS agree or not: over all of it (Tile OS's bills have no dates to go by) */
     ...(dated ? [] : [{ key: 'differs', label: 'QuickBooks differs', count: books ? diffs.length : '—', icon: <Building2 />, color: 'slate' as const, on: view === 'differs', onClick: pick('differs', 'made') }]),
@@ -117,12 +117,13 @@ export function ProfitPage({ report = 'profit' }: { report?: MoneyReport }) {
   return (
     <Page
       title={TITLE[report]}
-      sub={`${owedish ? 'Open invoices today · ' : ''}${at ? `From QuickBooks · read ${clock(at)}` : 'From QuickBooks'}`}
+      sub={at ? `From QuickBooks · read ${clock(at)}` : 'From QuickBooks'}
       find={{ value: q, onChange: setQ, placeholder: byJob ? 'Search projects' : 'Search builders', phone: !byJob }}
       actions={
         <>
           {!owedish && <RangePick value={range} onChange={setRange} keys={MONEY_RANGES} />}
-          <PageMore label="More for this report" items={[(liveB || liveS) && { label: readingB || readingS ? 'Reading QuickBooks…' : 'Read QuickBooks again', icon: <RefreshCw className={cn('h-4 w-4', (readingB || readingS) && 'animate-spin')} />, onSelect: () => { if (!readingB && !readingS) { void readBooks(); void readSales() } }, mark: 'data-books-read' }]} />
+          {/* a phone: who owes us has no dates to pick, so no ··· on a line of its own either (Invoiced and paid reads the same numbers again) */}
+          <span className={owedish ? 'contents max-sm:hidden' : 'contents'}><PageMore label="More for this report" items={[(liveB || liveS) && { label: readingB || readingS ? 'Reading QuickBooks…' : 'Read QuickBooks again', icon: <RefreshCw className={cn('h-4 w-4', (readingB || readingS) && 'animate-spin')} />, onSelect: () => { if (!readingB && !readingS) { void readBooks(); void readSales() } }, mark: 'data-books-read' }]} /></span>
         </>
       }
       top={<Bubbles items={boxes} />}
@@ -147,7 +148,7 @@ export function ProfitPage({ report = 'profit' }: { report?: MoneyReport }) {
             {reading && !books && <GroupRow label="Reading QuickBooks…" colSpan={7} phoneSpan={2} />}
             {[...shown, ...rest].map((x, i) => (
               <React.Fragment key={x.jobId}>
-              {i === shown.length && <GroupRow label={books ? 'Not linked to QuickBooks · what Tile OS billed' : 'What Tile OS billed'} count={rest.length} colSpan={7} phoneSpan={2} />}
+              {i === shown.length && <GroupRow label={books ? 'Not linked to QuickBooks' : 'What Tile OS billed'} count={rest.length} colSpan={7} phoneSpan={2} />}
               <Tr onClick={() => s.open({ t: 'jobprofit', jobId: x.jobId })}>
                 <Td>
                   <div className="break-words text-[0.9375rem] text-ink" data-profit-row={x.jobId}>{name(x)}</div>
@@ -218,7 +219,7 @@ export function ProfitPage({ report = 'profit' }: { report?: MoneyReport }) {
                     <Td right className="tnum font-semibold text-ink">
                       <span data-sales-owed={x.owed}>{money(x.owed)}</span>
                       {/* a phone: the late part under it (a computer has its own columns) */}
-                      {late60(x) >= 1 && <span className="block text-[0.6875rem] font-normal leading-tight text-bad-600 md:hidden">{money(late60(x))} over 60 days late</span>}
+                      {late60(x) >= 1 && <span className="block text-[0.75rem] font-normal leading-tight text-bad-600 [text-wrap:balance] md:hidden">{/* all of it: the same sum isn't said twice */}{x.owed - late60(x) < 1 ? 'Over 60 days late' : `${money(late60(x))} over 60 days late`}</span>}
                     </Td>
                     {AGES.map((a) => <Td key={a.k} right className={cn('tnum', a.k === 'd90' || a.k === 'over90' ? 'max-md:hidden' : 'max-lg:hidden', (a.k === 'd90' || a.k === 'over90') && x.age[a.k] >= 1 && 'font-semibold text-bad-600')}>{x.age[a.k] >= 1 ? money(x.age[a.k]) : ''}</Td>)}
                   </>

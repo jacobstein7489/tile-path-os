@@ -163,7 +163,7 @@ export function Page({
                 )}
                 {/* (Dec 8, 18:30) the list in one white box on the soft ground — the same as Today's boxes (white here and
                     there, not all beige) */}
-                <div className={flat ? undefined : 'overflow-clip rounded-[0.875rem] border border-line bg-pure max-md:m-0 [&_[data-band]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0'} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
+                <div className={flat ? undefined : 'overflow-clip rounded-[0.875rem] border border-line bg-pure max-md:m-0 [&_[data-band]]:bg-[#faf8f4] [&_[data-band-rest]]:bg-[#faf8f4] [&_[data-band]:first-child]:border-t-0'} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-page-box>{children}</div>
               </section>
             )}
             {aside}
@@ -668,7 +668,7 @@ export function GroupRow({ label, count, colSpan, open = true, onToggle, tone, h
           {onToggle && (open ? <ChevronDown className="h-3.5 w-3.5 self-center text-muted" /> : <ChevronRight className="h-3.5 w-3.5 self-center text-muted" />)}
         </button>
       </td>
-      {colSpan > 1 && <td colSpan={colSpan - 1} className="border-t border-line bg-wash max-md:hidden" />}
+      {colSpan > 1 && <td colSpan={colSpan - 1} className="border-t border-line bg-wash max-md:hidden" data-band-rest />}
     </tr>
   )
 }
