@@ -101,7 +101,12 @@ export function dueDay(label: string | undefined, saved: string): string | undef
   const wd = WD.findIndex((k) => l.startsWith(k));
   if (wd >= 0 && l.length <= 9) { let d = saved; while (dow(d) !== wd) d = addDays(d, 1); return d; }
   const m = l.match(/^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2})(?:,? (\d{4}))?$/);
-  if (m) return `${m[3] || saved.slice(0, 4)}-${pad(MON.indexOf(m[1]) + 1)}-${pad(Number(m[2]))}`;
+  /* (Jan 1, 2027) no year said: the one nearest the day it was saved, the way the app reads it. "Dec 30" on a to-do touched in January is the
+     one just gone (late), never one a year away */
+  if (m) {
+    const of = (y: number) => `${y}-${pad(MON.indexOf(m[1]!) + 1)}-${pad(Number(m[2]))}`, y = +saved.slice(0, 4), off = (iso: string) => Math.abs(Date.parse(`${iso}T12:00:00Z`) - Date.parse(`${saved}T12:00:00Z`));
+    return m[3] ? of(+m[3]) : [of(y), of(y + 1), of(y - 1)].reduce((a, b) => (off(b) < off(a) ? b : a));
+  }
   return undefined;
 }
 /** "5 PM", "4:30 pm", "9:00 AM" → minutes from midnight (no AM/PM and before 7: the afternoon) */

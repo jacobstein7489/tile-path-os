@@ -8,7 +8,7 @@ import { tileOf } from '@/tileos/data/jobs'
 import { fmtMoney } from '@/tileos/data/model'
 import { revTotal, type Estimate, type EstRev, type EstLine } from '@/tileos/data/estimates'
 import { floorRank, sortAreas } from '@/tileos/data/areas'
-import { TODAY } from '@/tileos/lib/today'
+import { TODAY, isoFromLabel } from '@/tileos/lib/today'
 import { DocHead, DocFoot, docLine } from './docpaper'
 
 const GREEN = '#2c4a3e'
@@ -52,7 +52,8 @@ export function EstimatePaper({ e, rev, prices = true, innerRef }: { e: Estimate
   const total = revTotal(rev)
   const unitOf = (l: EstLine) => { const u = s.items.find((i) => i.id === l.itemId)?.unit || 'EA'; return u === 'LS' ? 'EA' : u }
   const qty = (l: EstLine) => (l.qty ? `${l.qty.toLocaleString('en-US')} ${unitOf(l)}` : '')
-  const date = `${rev.sentOn || rev.date}, ${TODAY.slice(0, 4)}`
+  /* its own year: one sent in December and printed in January isn't next December's */
+  const on = rev.sentOn || rev.date, date = /\d{4}$/.test(on || '') ? on : `${on}, ${(isoFromLabel(on) || TODAY).slice(0, 4)}`
   const toMeasure = rev.lines.filter((l) => !l.qty).length
   return (
     <div ref={innerRef} className="mx-auto w-full max-w-[51rem] bg-white px-12 py-10 font-[Helvetica,Arial,sans-serif] text-[#222] shadow-card max-sm:px-4 max-sm:py-6 print:p-0" data-estimate-paper>
