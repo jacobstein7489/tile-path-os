@@ -6,9 +6,9 @@
  *   What can't start yet, and what's done, aren't on it — just what's left.
  * Tap a line: that one thing in its own window — done there, it closes by itself; it never jumps to another step. */
 import * as React from 'react'
-import { Plus, UserRound } from 'lucide-react'
+import { Plus, UserPlus, UserRound } from 'lucide-react'
 import { useStore, meOf, type Store } from '@/tileos/store'
-import { Avatar } from '@/tileos/components/ui/core'
+import { Avatar, Faces } from '@/tileos/components/ui/core'
 import { Filter } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
@@ -72,18 +72,9 @@ export function nextRow(s: Store, job: Job): LeftRow | null {
   return null
 }
 
-/** whose it is: their little circle and their name ("You" for yours) — the same as on Estimates */
-export function Whose({ who, size = 20, className }: { who?: PersonKey; size?: number; className?: string }) {
-  const s = useStore()
-  if (!who || !PEOPLE[who]) return <span className={className} />
-  const me = meOf(s.role)
-  return (
-    <span className={cn('flex min-w-0 items-center gap-2', className)} data-whose={who}>
-      <Avatar who={who} size={size} />
-      <span className={cn('min-w-0 break-words text-[0.875rem] leading-tight', who === me ? 'font-medium text-ink' : 'text-ink-2')} data-who-name>{who === me ? 'You' : PEOPLE[who].short || firstName(who)}</span>
-    </span>
-  )
-}
+/** whose it is: their circles. (Jan 1, 11:41, Jacob: "just show that the icons of each user who needs to take care of what") Nobody yet: an
+ *  empty one, tapped to pick who */
+export const NoFace = ({ size = 24 }: { size?: number }) => <span className="inline-flex shrink-0 items-center justify-center rounded-full border border-dashed border-[#a8a092] text-muted" style={{ width: size, height: size }} role="img" aria-label="Pick who" title="Pick who" data-no-face><UserPlus style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={2.2} /></span>
 
 /** a step in words, the same everywhere (Today, Projects, a project's To do): what to do — or, with the installer
  *  already picked, "Send Leo his PO" */
@@ -186,7 +177,7 @@ export function todoRows(s: Store, job: Job): { rows: LeftRow[]; lead: LeftRow[]
  * who, book the visit, check them). The rest is under To do. Only one of the two: no band says so twice. What's done folds away at the end */
 type Line = {
   key: string; what: string; cap: string; room?: string; media: FileRec[]
-  who?: PersonKey; /** nobody does it yet */ noOne?: boolean; when?: string; late?: boolean; /** fixed, to be checked */ check?: boolean; /** it waits on something */ hold?: boolean
+  who?: PersonKey; /** everyone on it */ all?: PersonKey[]; /** nobody does it yet */ noOne?: boolean; when?: string; late?: boolean; /** fixed, to be checked */ check?: boolean; /** it waits on something */ hold?: boolean
   problem?: boolean; quiet?: boolean; bold?: boolean; done?: boolean; win?: Win; open: () => void; /** a picture dropped on it goes on it */ punch?: PunchItem
   marks?: Record<string, string>
 }
@@ -206,14 +197,14 @@ export function WhatsLeft({ job }: { job: Job }) {
   })
   const todo: Line[] = rows.filter((r) => r !== touchRow).map((r) => {
     const t = s.tasks.find((x) => x.id === r.key)
-    return { key: r.key, what: t ? wordsOf(t, job) : r.what, cap: t?.title || r.what, media: mediaOf(s, t?.media), who: r.who, when: dayOnly(r.when), late: r.late, problem: /problem/i.test(r.kind || ''), quiet: r.tone === 'wait', bold: r.next, win: r.win, open: r.open, marks: { 'data-left-row': r.key, 'data-tone': r.tone } }
+    return { key: r.key, what: t ? wordsOf(t, job) : r.what, cap: t?.title || r.what, media: mediaOf(s, t?.media), who: r.who, all: t?.also?.length ? [t.owner, ...t.also] as PersonKey[] : undefined, when: dayOnly(r.when), late: r.late, problem: /problem/i.test(r.kind || ''), quiet: r.tone === 'wait', bold: r.next, win: r.win, open: r.open, marks: { 'data-left-row': r.key, 'data-tone': r.tone } }
   })
   /* the people with something here — you first, the site manager, then by name — to pick one */
   const site = (k: string) => (s.team.find((m) => m.key === k)?.role === 'site' ? 1 : 0)
-  const people = Array.from(new Set([...todo.map((r) => r.who), ...touch.map((r) => r.who), touchRow?.who].filter(Boolean) as string[]))
+  const people = Array.from(new Set([...todo.flatMap((r) => r.all || [r.who]), ...touch.map((r) => r.who), touchRow?.who].filter(Boolean) as string[]))
     .sort((a, b) => Number(b === me) - Number(a === me) || site(b) - site(a) || (PEOPLE[a as PersonKey]?.short || a).localeCompare(PEOPLE[b as PersonKey]?.short || b))
   const [who, setWho] = React.useState<string>('all')
-  const mine = (r: Line) => who === 'all' || r.who === who
+  const mine = (r: Line) => who === 'all' || r.who === who || !!r.all?.includes(who as PersonKey)
   const A = touch.filter((r) => mine(r) || touchRow?.who === who), B = todo.filter(mine)
   /* (Dec 10) a computer: the line whose window is open beside the list, marked — the same as Today */
   const [picked, setPicked] = React.useState('')
@@ -292,7 +283,7 @@ function TouchStep({ job, r }: { job: Job; r: LeftRow }) {
     </span>
   )
 }
-/** one line, whatever it is: its words, its photo or video, who, when. A phone: who and when under its words */
+/** one line, whatever it is: its words, its photo or video, who (their circles), when. A phone: when is under its words */
 function JobLine({ r, pics, on, onPick }: { r: Line; /** one of the lines has a picture: their place is kept, so what's after it lines up */ pics: boolean; on?: boolean; onPick?: () => void }) {
   const s = useStore()
   /* (Dec 29) a phone: it opens right here, no page over the list */
@@ -301,11 +292,11 @@ function JobLine({ r, pics, on, onPick }: { r: Line; /** one of the lines has a 
   if (here.open) return <div className="border-t border-line-2 px-1" {...r.marks} data-left-open><HereWin w={r.win!} inJob /></div>
   const when = r.check ? 'To check' : r.hold ? 'On hold' : (r.when || '').replace(/^Was due /, ''), late = r.late && !r.done
   const whenCls = r.check ? 'font-medium text-brand-700' : r.hold ? 'font-medium text-warn-700' : late ? 'font-medium text-bad-600' : 'text-muted'
-  const name = r.who && PEOPLE[r.who] ? (r.who === meOf(s.role) ? 'You' : PEOPLE[r.who].short) : ''
+  const faces = r.noOne ? <NoFace /> : <Faces who={r.all || [r.who]} data-whose={r.who} />
   return (
     <div ref={box} role="button" tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go() }} {...(r.punch ? drop.props : {})}
       className={cn('relative grid min-h-[3.5rem] w-full min-w-0 cursor-pointer items-center gap-x-4 border-t border-line-2 px-5 py-2 text-left transition row-hover focus-visible:outline-none max-sm:px-4',
-        pics ? 'grid-cols-[minmax(0,1fr)_2.5rem_8.5rem_6rem] max-sm:grid-cols-[minmax(0,1fr)_2.75rem] max-sm:gap-x-3' : 'grid-cols-[minmax(0,1fr)_8.5rem_6rem] max-sm:grid-cols-[minmax(0,1fr)]',
+        pics ? 'grid-cols-[minmax(0,1fr)_2.5rem_3.25rem_6rem] max-sm:grid-cols-[minmax(0,1fr)_2.75rem_minmax(1.5rem,max-content)] max-sm:gap-x-3' : 'grid-cols-[minmax(0,1fr)_3.25rem_6rem] max-sm:grid-cols-[minmax(0,1fr)_minmax(1.5rem,max-content)] max-sm:gap-x-3',
         drop.over && 'bg-brand-50 ring-2 ring-inset ring-brand-400', on && '!bg-brand-50 before:absolute before:bottom-1.5 before:left-0 before:top-1.5 before:w-[3px] before:rounded-[3px] before:bg-brand-600')}
       {...r.marks} data-left-line={r.key} data-left-on={on ? '' : undefined} data-who={r.who}>
       <span className="min-w-0">
@@ -313,15 +304,10 @@ function JobLine({ r, pics, on, onPick }: { r: Line; /** one of the lines has a 
           {r.problem && !r.done && <span className="shrink-0 text-[0.8125rem] font-semibold text-bad-700" data-left-problem>Problem</span>}
           <span className={cn('min-w-0 break-words text-[0.9375rem] leading-[1.375rem]', r.quiet || r.done ? 'text-ink-2' : 'text-ink', r.bold && 'font-semibold')} data-left-what>{r.what}</span>
         </span>
-        {(name || r.noOne || when) && (
-          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[0.8125rem] leading-[1.125rem] text-muted sm:hidden" data-left-under>
-            {name && <><Avatar who={r.who!} size={16} /><span>{name}</span></>}{r.noOne && <span className="font-medium text-brand-700">Pick who</span>}
-            {(name || r.noOne) && when && <span aria-hidden>·</span>}{when && <span className={cn('tnum', whenCls)}>{when}</span>}
-          </span>
-        )}
+        {when && <span className={cn('mt-0.5 block text-[0.8125rem] leading-[1.125rem] tnum sm:hidden', whenCls)} data-left-under>{when}</span>}
       </span>
       {pics && (r.media.length ? <Peek media={r.media} cap={r.cap} room={r.room} className="max-sm:h-11 max-sm:w-11" /> : <span aria-hidden />)}
-      <span className="min-w-0 max-sm:hidden">{r.who ? <Whose who={r.who} /> : r.noOne ? <span className="text-[0.875rem] font-medium text-brand-700">Pick who</span> : null}</span>
+      <span className="flex min-w-0 items-center max-sm:justify-end" data-left-faces>{faces}</span>
       <span className={cn('whitespace-nowrap text-right text-[0.875rem] tnum max-sm:hidden', whenCls)} data-left-when>{when}</span>
     </div>
   )

@@ -21,7 +21,6 @@ import { TOUCH_WORDS, sameWords, touchupsWords } from './todokinds'
 import { touchNext } from './touchnext'
 import { FormHead, FormRow, ProjectField, PhotoButton } from './formkit'
 import { fieldPeople, insidePeople } from './steps-ui'
-import { Whose } from './job/whatsleft'
 import { isoFromLabel, labelFromIso, TODAY } from '@/tileos/lib/today'
 import { useDrop } from '@/tileos/lib/dropfiles'
 import { PeekFace } from '@/tileos/components/ui/peek'
@@ -233,7 +232,7 @@ export function TouchupLine({ p, win, same: same0 }: { p: PunchItem; /** in a wi
   const open = canEdit && !done
   const whoPick: WhoPick = { people, me, current: p.owner, onPick: (k) => setPunchOwner(p.id, k), onNone: () => setPunchOwner(p.id, undefined), noneLabel: 'Not decided yet' }
   const whenPick: WhenPick = { value: p.due || due?.text, onPick: (d) => set({ due: d, note: p.note && /^Due /.test(p.note) ? undefined : p.note }, `Due ${d}`) }
-  const whoView = (size = 20) => p.owner ? <Whose who={p.owner} size={size} /> : (
+  const whoView = (size = 20) => p.owner ? <span className="flex min-w-0 items-center gap-2" data-whose={p.owner}><Avatar who={p.owner} size={size} /><span className={cn('min-w-0 break-words text-[0.875rem] leading-tight', p.owner === me ? 'font-medium text-ink' : 'text-ink-2')} data-who-name>{p.owner === me ? 'You' : PEOPLE[p.owner]?.short || ''}</span></span> : (
     <span className="flex min-w-0 items-center gap-2 text-[0.875rem] text-muted" data-whose="none"><span className="inline-flex shrink-0 rounded-full border border-dashed border-[#bdb6aa]" style={{ width: size, height: size }} aria-hidden />Not decided yet</span>
   )
   const who = (size?: number) => open ? <WhoMenu pick={whoPick} trigger={<button type="button" className={CELL} aria-label={`Who does it · ${p.text}`} data-touchup-who-pick>{whoView(size)}</button>} /> : whoView(size)

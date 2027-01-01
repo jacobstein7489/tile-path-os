@@ -11,9 +11,10 @@
 import * as React from 'react'
 import { Check, ChevronDown, MoreHorizontal, Video } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
+import { Faces } from '@/tileos/components/ui/core'
 import { Helper } from './helper'
 import { useStore, type Store } from '@/tileos/store'
-import { PEOPLE, type Job } from '@/tileos/data/model'
+import { PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import { TODAY, isoFromLabel, md } from '@/tileos/lib/today'
 import { REAL } from '@/tileos/lib/save'
 import { Menu, MenuItem, MenuSep } from '@/tileos/components/ui/overlay'
@@ -35,8 +36,9 @@ export const Sheet = React.createContext(false)
    every list, kept on this computer or phone. A phone has no column names: one Sort button beside the search */
 export const TodayOrder = React.createContext<{ sort: Sort; toggle: (k: string) => void } | null>(null)
 export const TODAY_COLS: SortCol[] = [{ k: 'job', label: 'Job' }, { k: 'what', label: 'What' }, { k: 'who', label: 'Who' }, { k: 'when', label: 'When', kind: 'date' }]
-/** Job, What, Who, When: the first as wide as a project's name on Projects, the last as wide as its button. A tablet: of Who, the circle */
-export const SHEET_COLS = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,2.4fr)_1.25rem_8.25rem] items-center gap-x-5 px-5 max-xl:gap-x-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,2.8fr)_minmax(0,1.5fr)_8.25rem]'
+/** Job, What, Who, When: the first as wide as a project's name on Projects, the last as wide as its button. (Jan 1, 11:41, Jacob: "just show
+ *  that the icons of each user") Who is their circles, nothing else */
+export const SHEET_COLS = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,2.4fr)_3.375rem_8.25rem] items-center gap-x-5 px-5 max-xl:gap-x-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,3.7fr)_4.5rem_8.25rem]'
 export const SHEET_ROW = 'group/row relative min-h-[3rem] border-t border-line-2 py-1 transition-colors focus-visible:outline-none'
 export const SHEET_JOB = 'text-[0.9375rem] font-medium leading-tight text-ink'
 /* (Dec 31, 12:28, Jacob: "when something is urgent, mark it like more visible") its whole line in a soft red, and a solid red tag before
@@ -44,14 +46,13 @@ export const SHEET_JOB = 'text-[0.9375rem] font-medium leading-tight text-ink'
 export const SHEET_HOT = 'bg-[#fdeeeb] hover:!bg-[#fbe4df] focus-visible:!bg-[#fbe4df]'
 export const UrgentTag = () => <span className="inline-flex h-5 shrink-0 items-center self-center rounded-full bg-bad-600 px-2 text-[0.75rem] font-semibold leading-none text-white" data-urgent-tag>Urgent</span>
 export const SHEET_WHO = 'min-w-0'
-const BIG = 'max-xl:hidden'
 /** one card, the columns' names pinned on top of it */
 export function TodaySheet({ children, attrs }: { children: React.ReactNode; attrs?: Record<string, string> }) {
   const o = React.useContext(TodayOrder)
   const th = (k: string, words: string, right?: boolean) => (o ? <SortHead k={k} sort={o.sort} onSort={o.toggle} right={right} kind={k === 'when' ? 'date' : 'text'}>{words}</SortHead> : words)
   return (
     <div className={cn(SEC_BOX, '[&_[data-band]]:bg-[#faf8f4]')} style={{ '--sheet-bg': 'var(--color-pure)' } as React.CSSProperties} data-today-sheet {...attrs}>
-      <div className={cn(HEAD_ROW, SHEET_COLS, STICKY_HEAD)} data-list-head><span>{th('job', 'Job')}</span><span>{th('what', 'What')}</span><span className={SHEET_WHO}><span className={BIG}>{th('who', 'Who')}</span></span><span className="text-right">{th('when', 'When', true)}</span></div>
+      <div className={cn(HEAD_ROW, SHEET_COLS, STICKY_HEAD)} data-list-head><span>{th('job', 'Job')}</span><span>{th('what', 'What')}</span><span className={SHEET_WHO}>{th('who', 'Who')}</span><span className="text-right">{th('when', 'When', true)}</span></div>
       <Sheet.Provider value={true}>{children}</Sheet.Provider>
     </div>
   )
@@ -161,12 +162,12 @@ const fillingOf = (s: Store, j: Job) => (s.diary[j.id] || []).find((e) => e.fill
 /** its video isn't up yet: it goes by itself while Tile OS is open */
 const goingUp = (s: Store, j: Job) => !!REAL.files && (s.diary[j.id] || []).some((e) => (isoFromLabel(e.date) || TODAY) === TODAY && e.rooms.some((r) => (r.media || []).some((m) => m.kind === 'video' && !m.fileId)))
 const Spin = () => <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-forest-500 border-t-transparent" aria-hidden />
-const whoThere = (s: Store, j: Job) => {
+const whoThere = (s: Store, j: Job): PersonKey | undefined => {
   const c = j.onSite?.day === TODAY ? j.onSite : j.crewPlan?.day === TODAY ? j.crewPlan : undefined
   const b = s.bookings.find((x) => x.jobId === j.id && x.start <= TODAY && x.end >= TODAY)
   /* the list says nobody's there: nobody */
   const who = c ? (c.workers ? c.crew : '') : b?.crew || j.crew
-  return who && PEOPLE[who] ? PEOPLE[who].short : ''
+  return who && PEOPLE[who] ? (who as PersonKey) : undefined
 }
 const HEAD_LINK = 'inline-flex h-9 items-center rounded-lg px-2 text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-black/[.04]'
 const PILL = 'inline-flex h-9 w-[7rem] shrink-0 items-center justify-center rounded-full bg-wash-2 text-[0.875rem] font-semibold text-ink transition-colors hover:bg-wash-3 max-sm:h-10 max-sm:w-[6.25rem]'
@@ -203,7 +204,7 @@ export function Updates({ stops, pick, remind, asked, folds }: { stops: Stop[]; 
   const [shown, setShown] = React.useState(() => { try { return localStorage.getItem(SHOWN) === '1' } catch { return false } })
   const flip = () => { setShown(!shown); try { localStorage.setItem(SHOWN, shown ? '0' : '1') } catch { /* this visit only */ } }
   const mine = !remind && sendsDay(s), days = mine ? dayRows(s) : [], wait = days.filter((r) => !r.sent).length
-  const left = sortRows(stops.filter((x) => !x.done), order?.sort || null, { job: (x) => x.job.name, what: (x) => (x.touch || x.job.stage === 'punch' ? 1000 + x.touch : Math.round(x.job.pct ?? 0)), who: (x) => whoThere(s, x.job), when: (x) => x.missed || TODAY }), in1 = stops.filter((x) => x.done)
+  const left = sortRows(stops.filter((x) => !x.done), order?.sort || null, { job: (x) => x.job.name, what: (x) => (x.touch || x.job.stage === 'punch' ? 1000 + x.touch : Math.round(x.job.pct ?? 0)), who: (x) => { const k = whoThere(s, x.job); return k ? PEOPLE[k].short : '' }, when: (x) => x.missed || TODAY }), in1 = stops.filter((x) => x.done)
   /* saved from its own project, not on today's route: here too */
   const sent = [...in1, ...days.filter((r) => !stops.some((x) => x.job.id === r.job.id && !x.missed)).map((r): Stop => ({ job: r.job, done: true, touch: 0 }))]
   if (!hasUpdates(s, stops, { pick, own: !remind })) return null
@@ -211,7 +212,7 @@ export function Updates({ stops, pick, remind, asked, folds }: { stops: Stop[]; 
   const links = <>{pick && <button type="button" onClick={() => s.open({ t: 'pickday' })} className={cn(link, !left.length && '-mr-2')} data-updates-add>Add jobs</button>}{pick && left.length > 0 && <button type="button" onClick={() => s.open({ t: 'rounds' })} className={cn(link, '-mr-2')} data-updates-route>Route</button>}{remind && <button type="button" onClick={remind.go} className={cn(link, '-mr-2')} data-updates-remind>Remind {remind.name}</button>}</>
   const row = (x: Stop, i: number) => {
     const { job, done, touch, missed } = x
-    const pct = Math.max(0, Math.min(100, Math.round(job.pct ?? 0))), who = missed ? '' : whoThere(s, job)
+    const pct = Math.max(0, Math.min(100, Math.round(job.pct ?? 0))), who = missed ? undefined : whoThere(s, job)
     const far = missed ? <span className="text-[0.875rem] font-medium text-bad-600" data-update-missed={missed}>{md(missed)}, not sent</span>
       : touch || job.stage === 'punch' ? <span className="text-[0.875rem] text-muted">{touch ? `${touch} ${touch === 1 ? 'touch-up' : 'touch-ups'}` : 'Touch-ups'}</span> : (
         <span className="flex items-center gap-3 text-[0.875rem] tnum text-muted max-sm:gap-2"><span className="h-[0.3125rem] w-[6.5rem] shrink-0 overflow-hidden rounded-full bg-wash-3 max-sm:w-[3.25rem]" aria-hidden><span className="block h-full rounded-full bg-forest-500" style={{ width: `${pct}%` }} /></span><span className="w-9 shrink-0 max-sm:w-auto">{pct}%</span></span>
@@ -221,8 +222,8 @@ export function Updates({ stops, pick, remind, asked, folds }: { stops: Stop[]; 
       <div key={`${job.id}:${missed || ''}`} role="button" tabIndex={0} onClick={() => openStop(x)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) openStop(x) }} data-update-row={job.id} data-update-done={done ? '1' : '0'}
         className={cn(SHEET_COLS, SHEET_ROW, 'row-hover cursor-pointer focus-visible:bg-wash')}>
         <FitLine text={job.name} className={SHEET_JOB} />
-        <span className="flex min-w-0 items-center gap-4" data-update-far>{far}{who && <span className="whitespace-nowrap text-[0.875rem] text-muted xl:hidden">{who}</span>}</span>
-        <span className={cn(SHEET_WHO, 'truncate text-[0.875rem] text-ink-2 [text-overflow:clip]')} data-update-who><span className={BIG}>{who}</span></span>
+        <span className="flex min-w-0 items-center gap-4" data-update-far>{far}</span>
+        <span className={cn(SHEET_WHO, 'flex items-center')} data-update-who>{who && <Faces who={[who]} />}</span>
         <span className="relative flex min-w-0 items-center justify-end">{dots}{end}</span>
       </div>
     )
@@ -234,7 +235,7 @@ export function Updates({ stops, pick, remind, asked, folds }: { stops: Stop[]; 
             who under the name */}
         <div className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1.5 sm:grid-cols-[10.5rem_12rem_minmax(0,1fr)] sm:@max-[52rem]/line:grid-cols-[10rem_9.5rem_minmax(0,1fr)] sm:@max-[52rem]/line:gap-x-3">
           <FitLine text={job.name} className="text-[0.9375rem] leading-tight text-ink max-sm:font-medium" />
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:contents">{far}{who && <span className="whitespace-nowrap text-[0.875rem] text-muted" data-update-who>{who}</span>}</div>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 sm:contents">{far}{who && <span className="inline-flex items-center" data-update-who><Faces who={[who]} size={22} /></span>}</div>
         </div>
         {end}
         {dots}

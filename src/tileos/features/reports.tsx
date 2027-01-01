@@ -4,7 +4,7 @@
  * the sales, the team — each one a line with what it tells you and its number now. Tap one: its own page, ‹ Reports
  * back, its dates on top (QuickBooks' own words, or two days of your own). A login with one report goes straight to it */
 import * as React from 'react'
-import { ChevronRight } from 'lucide-react'
+import { BadgePercent, ChevronRight, HandCoins, HardHat, ListChecks, ReceiptText, TrendingUp, Trophy } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Page, PageBack } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
@@ -85,32 +85,33 @@ function useNumbers(list: Def[]): Partial<Record<ReportKey, { v: string; bad?: b
   }, [s.jobs, s.tasks, s.punch, s.bookings, s.crewDays, s.rules, s.stepRecs, s.events, books, sales]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** the list: each part with its small gray name, its reports in one white box — a line each */
+/* (Jan 1, 11:40, Jacob: "reports, if you can make it a little nicer there. I see the headers and stuff") one list, the same as every list here: each part
+   is a band in it, and each report a line: its mark, its name, what it tells you, and its number now at the end */
+const MARK: Record<ReportKey, React.ElementType> = { open: ListChecks, crews: HardHat, profit: TrendingUp, billed: ReceiptText, owed: HandCoins, winrate: Trophy, commissions: BadgePercent }
 function ReportsHome({ list }: { list: Def[] }) {
   const s = useStore()
   const nums = useNumbers(list)
   const groups = (['Work', 'Money', 'Sales'] as const).map((g) => ({ g, items: list.filter((r) => r.group === g) })).filter((x) => x.items.length)
   return (
     <Page title="Reports" bare>
-      <div className={cn('grid items-start gap-x-6 gap-y-6 pt-1', groups.length >= 3 ? 'lg:grid-cols-2 2xl:grid-cols-3' : groups.length === 2 ? 'lg:grid-cols-2' : 'max-w-[40rem]')} data-reports-home>
+      <div className="mt-1 overflow-hidden rounded-[0.875rem] border border-line bg-pure" data-reports-home>
         {groups.map(({ g, items }) => (
-          <section key={g} data-reports-group={g}>
-            <h2 className="px-1 pb-2 text-[0.8125rem] font-semibold text-muted">{g}</h2>
-            <div className="overflow-hidden rounded-[0.875rem] border border-line bg-pure">
-              {items.map((r) => {
-                const n = nums[r.key]
-                return (
-                  <button key={r.key} type="button" onClick={() => s.go({ page: 'profit', id: r.key })} className="flex min-h-[4rem] w-full items-center gap-3 border-t border-line-2 px-4 py-3 text-left transition-colors first:border-t-0 hover:bg-[#f7f5f1]" data-report-link={r.key}>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[0.9375rem] font-semibold leading-snug text-ink">{r.name}</span>
-                      <span className="block text-[0.8125rem] leading-snug text-muted">{r.what}</span>
-                    </span>
-                    {n && <span className={cn('tnum shrink-0 text-[0.9375rem]', n.bad ? 'font-semibold text-bad-600' : 'text-ink-2')} data-report-num={r.key}>{n.v}</span>}
-                    <ChevronRight className="h-4 w-4 shrink-0 text-faint" />
-                  </button>
-                )
-              })}
-            </div>
+          <section key={g} className="[&+section]:border-t [&+section]:border-line" data-reports-group={g}>
+            {groups.length > 1 && <h2 className="flex min-h-10 items-center bg-[#e6efe9] px-5 text-[0.9375rem] font-semibold text-forest-800 max-sm:px-4">{g}</h2>}
+            {items.map((r) => {
+              const n = nums[r.key], Mark = MARK[r.key]
+              return (
+                <button key={r.key} type="button" onClick={() => s.go({ page: 'profit', id: r.key })} className={cn('row-hover grid min-h-[4.25rem] w-full grid-cols-[2.5rem_minmax(0,1fr)_auto_1rem] items-center gap-x-4 border-t border-line-2 px-5 py-3 text-left outline-none focus-visible:bg-wash max-sm:gap-x-3 max-sm:px-4', groups.length < 2 && 'first:border-t-0')} data-report-link={r.key}>
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-[0.75rem] bg-wash-2 text-forest-700" aria-hidden><Mark className="h-5 w-5" strokeWidth={1.9} /></span>
+                  <span className="grid min-w-0 items-baseline gap-x-6 gap-y-0.5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+                    <span className="min-w-0 break-words text-[1rem] font-semibold leading-snug text-ink">{r.name}</span>
+                    <span className="min-w-0 break-words text-[0.9375rem] leading-snug text-muted max-sm:text-[0.875rem]">{r.what}</span>
+                  </span>
+                  {n ? <span className={cn('text-right text-[1rem] font-semibold tnum', n.bad ? 'text-bad-600' : 'text-ink')} data-report-num={r.key}>{n.v}</span> : <span aria-hidden />}
+                  <ChevronRight className="h-4 w-4 text-faint" aria-hidden />
+                </button>
+              )
+            })}
           </section>
         ))}
       </div>

@@ -9,7 +9,7 @@ import { Camera, MapPin, PencilLine, CalendarPlus, Phone, TriangleAlert, Sparkle
 import { useStore, meOf, NOW, isRequest, DATA_KEYS, clockNow, type Store } from '@/tileos/store'
 import { billAct, billOfTask, billSum, runBill } from './taskbill'
 import { starredBy, toggleTaskStar, toggleStepStar, type StarPick } from './star'
-import { Button, Avatar, Chip, NO_SUGGEST } from '@/tileos/components/ui/core'
+import { Button, Avatar, Chip, Faces, NO_SUGGEST } from '@/tileos/components/ui/core'
 import { TheirsCtx, Modal, Menu, MenuItem, MenuLabel, MenuSep, Pop, MonthCal, timeFromNow } from '@/tileos/components/ui/overlay'
 import { BAND, BAND_LABEL, Page, Group, EmptyState, Bubbles } from '@/tileos/components/ui/page'
 import { SearchSelect } from '@/tileos/components/ui/select'
@@ -418,8 +418,7 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
   const one = React.useContext(OneLook)
   const next = React.useContext(NextLook)
   const board = React.useContext(BoardLook)
-  /* (Dec 30) in a computer's table: the customer, when nobody else is on it */
-  const sheet = React.useContext(Sheet), client = useStore((x) => (sheet && projectId && x.jobs[projectId]?.client) || '')
+  const sheet = React.useContext(Sheet)
   const me = meOf(useStore((x) => x.role))
   /* (Dec 21, 22:33, Jacob: "Check if all done" on the line, "Check if all done and if paid" in its window) a computer:
      the whole words when they fit the line — a phone, the short line */
@@ -560,13 +559,14 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
     const wText1 = (done && small) || dayHead ? '' : small && typeof wText0 === 'string' ? wText0.replace(/:00(?= [AP]M$)/, '') : wText0
     const sumHere = !!sum && !done && (!wText1 || (lateMark && wText1 === 'Late'))
     const wText = sumHere ? sum : wText1
-    const whereText = ownWhere || (saidAlready && !company) ? shortWhere(where) : (!sheet && aboutWho) || 'General'
+    const whereText = ownWhere || (saidAlready && !company) ? shortWhere(where) : aboutWho || 'General'
     /* whose it is, when it isn't only the list's own person's: the one it waits on (the GC, Alex), the one who does it
        (what you gave them), the other one on it — one circle */
     const ot: Turn = turn || { keys: sharers.length ? sharers : [viewer] }
     const others = (ot.keys || []).filter((p) => p !== viewer)
-    const face = others.length ? <Avatar who={others[0]} size={sheet ? 20 : 18} /> : !ot.keys?.length && ot.name ? <NameDot name={ot.name} size={sheet ? 20 : 18} /> : null
-    const withWho = !sheet ? '' : others.length ? `${PEOPLE[others[0]]?.short || ''}${others.length > 1 ? ` and ${others.length - 1} more` : ''}` : !ot.keys?.length && ot.name ? ot.name : client ? (client !== where ? client : '') : aboutWho && !ownWhere && !(saidAlready && !company) ? aboutWho : ''
+    /* (Jan 1, 11:41, Jacob: "just show that the icons of each user who needs to take care of what") in the table: everyone on it, yours too */
+    const face = sheet && ot.keys?.length ? <Faces who={[...ot.keys.filter((p) => p === viewer), ...others]} />
+      : others.length ? <Avatar who={others[0]} size={18} /> : !ot.keys?.length && ot.name ? <NameDot name={ot.name} size={sheet ? 24 : 18} /> : null
     /* its words: one line — a long one, its first sentence until the AI's short line is in; what doesn't fit of it is
        left off at a whole word */
     /* (Dec 28) a phone, a bill with its amount: "Deposit invoice", "Send the" goes without saying */
@@ -620,7 +620,6 @@ function TodoRow({ when, whenTone, icon, title, long, aboutWho, detail, project,
             the one above, whatever the words' length */}
         <span className={sheet ? cn('flex items-center gap-2', SHEET_WHO) : cn('inline-flex min-w-0 items-center justify-center', !face && 'max-sm:hidden')} data-row-who-cell>
           {face && <span className="inline-flex shrink-0 items-center" title={others.length ? PEOPLE[others[0]]?.name : ot.name} data-row-who data-row-doer={others[0] || ''} data-row-turn-name={others.length ? undefined : ot.name}>{face}</span>}
-          {withWho && <FitLine text={withWho} className="text-[0.875rem] leading-tight text-ink-2 max-xl:hidden" data-row-with />}
         </span>
         {/* when (late, a time); a computer: pointed at, its one button in the same place (the words get the room) */}
         <div className={cn('relative flex min-w-0 items-center justify-end self-stretch', bare && 'max-sm:hidden')} data-row-end>
@@ -1268,7 +1267,7 @@ const teamPlateNow = (() => {
 })()
 
 /** a note someone wrote — not a line the app wrote when something happened (Created, Reminded, Moved, Done…) */
-const APP_DID = /^(Merged with |\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Being fixed · |Not yet · |Waiting · |Asked · |Followed up · |Reached out · |Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Gave the touch-ups to |Crew list: |Now for |Time: |No set time$|Urgent$|Not urgent|Marked as a problem|Go over on site|On hold until|Meeting set|Been there|No day set|Return visit booked|Dropped off|On the way$|On the job)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
+const APP_DID = /^(Punch item created$|Marked ready to verify$|Merged with |\d+ (more )?touch-ups? logged|My part’s done|Still waiting|No answer|Being fixed · |Not yet · |Waiting · |Asked · |Followed up · |Reached out · |Followed up|Created|Marked done$|Ordered\b|Bought\b|Reminded |Told |Needed by |No date it’s needed by|Moved to |Checked in with |Done\b|Reopened|Back to needs action|Back on |Handed (from|to) |Waiting on |Not here yet|Pinned to|Unpinned from|Repeats|Set up to repeat|Due |Emailed to |Sent (to|back to) |Asked for |Brought in from|Accepted|Logged as a problem|Set aside|Taken over|Took it over|Followed up$|Shared with|Gave the touch-ups to |Crew list: |Now for |Time: |No set time$|Urgent$|Not urgent|Marked as a problem|Go over on site|On hold until|Meeting set|Been there|No day set|Return visit booked|Dropped off|On the way$|On the job)|(follows it( now)?|stopped following|is watching it( now)?|stopped watching| can do it too| taken off it)$/
 export const isNote = (l: { who: string; text: string; note?: boolean }) => !!l.note || (l.who !== 'system' && !APP_DID.test(l.text))
 
 /** the billing person's week: last week's progress, ready to bill (it works like installer pay) */

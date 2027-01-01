@@ -124,6 +124,19 @@ export function Avatar({ who, size = 32, className, ring, plain }: { who: Person
   )
 }
 
+/** (Jan 1, 11:41, Jacob: "we set the same look and just show that the icons of each user who needs to take care of what") everyone who has
+ *  to take care of it: their circles, no names. Who it is: point at it, or open it. Two side by side, more than that as "+2" */
+export function Faces({ who, size = 24, className, ...rest }: { who: (PersonKey | undefined)[]; size?: number; className?: string } & { [k: `data-${string}`]: string | undefined }) {
+  const all = Array.from(new Set(who)).filter((k): k is PersonKey => !!k && !!PEOPLE[k]), names = all.map((k) => PEOPLE[k].name).join(', ')
+  if (!all.length) return null
+  return (
+    <span className={cn('inline-flex shrink-0 items-center gap-0.5', className)} role="img" aria-label={names} title={names} data-faces={all.join(' ')} {...rest}>
+      {(all.length > 2 ? all.slice(0, 1) : all).map((k) => <Avatar key={k} who={k} size={size} />)}
+      {all.length > 2 && <span className="inline-flex items-center justify-center rounded-full bg-wash-2 text-[0.6875rem] font-semibold tnum text-muted" style={{ minWidth: size, height: size }}>+{all.length - 1}</span>}
+    </span>
+  )
+}
+
 /* ---------------- Card ---------------- */
 export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
