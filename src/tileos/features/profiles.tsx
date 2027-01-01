@@ -416,8 +416,10 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
       kind={`Installer · ${info.trade}${info.region ? ` · ${info.region}` : ''}`}
       name={PEOPLE[id].name}
       onEdit={['owner', 'pm', 'office'].includes(s.role) ? () => s.open({ t: 'installerform', id }) : undefined}
+      /* (Dec 31) his own page, the way he sees it: his jobs, what's left for him, his bill (a builder's has Their page in the same place) */
+      action={['owner', 'pm', 'office', 'site', 'accounting'].includes(s.role) ? <Button icon={<Eye />} onClick={() => s.open({ t: 'billpage', crew: id, side: 'work' })} data-sub-page>His page</Button> : undefined}
       /* (Dec 8) what's still open on his projects, and when — sent to him on WhatsApp */
-      footer={['owner', 'pm', 'office', 'site'].includes(s.role) ? <Button className="ml-auto" variant="primary" icon={<ListChecks />} onClick={() => s.open({ t: 'sendlist', who: id })} data-sub-sendlist>What’s open · send it to {PEOPLE[id].short}</Button> : undefined}
+      footer={['owner', 'pm', 'office', 'site'].includes(s.role) ? <Button className="ml-auto" variant="primary" icon={<ListChecks />} onClick={() => s.open({ t: 'sendlist', who: id })} data-sub-sendlist>Send him what’s left</Button> : undefined}
       lines={[...(mem?.phone ? [{ icon: <Phone />, text: mem.phone, href: `tel:${mem.phone}` }] : []), ...(mem?.email ? [{ icon: <Mail />, text: mem.email, href: `mailto:${mem.email}` }] : []), ...reachLines(mem?.more), { icon: <HardHat />, text: now ? `On ${s.jobs[now.jobId]?.name} · ${now.workers || 2} people` : 'Not on a job' }, { icon: <CalendarDays />, text: free ? (free.iso === TODAY ? 'Free now' : `Free from ${shortDate(free.iso)}`) : '' }].filter((l) => l.text)}
       kpis={[
         { label: 'Working now', value: now ? s.jobs[now.jobId]?.name : 'Free', sub: now ? `${now.label} · till ${shortDate(now.end)}` : free?.iso === TODAY ? 'Ready for a job' : '', tab: 'schedule' },

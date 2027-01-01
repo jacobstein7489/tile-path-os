@@ -17,7 +17,7 @@ export function InstallerModal({ jobId, level }: { jobId: string; level: number 
   return (
     <Modal level={level} size="xl" tall onClose={s.close} title="The installer" sub={job.name} bodyClass="bg-canvas p-5 max-sm:p-3"
       /* (Dec 8) what's still open on his projects, and when — sent to him on WhatsApp */
-      footer={crew && ['owner', 'pm', 'office', 'site'].includes(s.role) ? <Button className="ml-auto" variant="primary" onClick={() => s.open({ t: 'sendlist', who: crew })} data-installer-sendlist>What’s open · send it to {PEOPLE[crew]?.short || 'him'}</Button> : undefined}>
+      footer={crew && ['owner', 'pm', 'office', 'site'].includes(s.role) ? <Button className="ml-auto" variant="primary" onClick={() => s.open({ t: 'sendlist', who: crew })} data-installer-sendlist>Send {PEOPLE[crew]?.short || 'him'} what’s left</Button> : undefined}>
       <InstallerTab job={job} />
     </Modal>
   )
