@@ -119,7 +119,7 @@ export function nowItems(s: Store, job: Job, setTab: SetTab): { heading: string;
     key: m.id, title: m.title, status: m.state === 'todo' ? 'todo' : 'wait', note: m.state === 'waiting' ? `Invoice ${m.ref || ''} sent, not paid` : m.due, action: { label: m.action || 'Open', run: () => s.open({ t: 'money', id: m.id }) },
   }))
   if (!items.length) items.push({ key: 'paid', title: 'Everything billed and paid', status: 'done' })
-  return { heading: st === 'complete' ? 'Finished' : 'Closing out', items }
+  return { heading: st === 'complete' ? 'Completed' : 'Closing out', items }
 }
 
 

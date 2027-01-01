@@ -27,6 +27,7 @@ import { todoLines, type NowState } from './todo'
 import { Section, Empty } from './kit'
 import { useSaveStatus } from '@/tileos/lib/save'
 import { unreadOf } from '../jobchat'
+import { seesMoney } from './board'
 import { AddressInput } from '@/tileos/components/ui/address'
 import { placeText, type Pin } from '@/lib/mappin'
 import { putPlace, fixPin, hasSpot } from '../pin'
@@ -181,7 +182,7 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
   const [store, setStore] = React.useState(store0)
   /* (Dec 25, Jacob: "you press on update under where it's up to. It takes you to another page. Are you kidding me?")
      where it's up to and who's on it, right in this window — no second one */
-  const showWhere = !!j && ['owner', 'pm', 'office'].includes(s.role) && !['request', 'estimating', 'proposal', 'followup'].includes(j.stage)
+  const showWhere = !!j && ['owner', 'pm', 'office', 'site'].includes(s.role) && !['request', 'estimating', 'proposal', 'followup'].includes(j.stage)
   const [draft, setDraft] = React.useState<CatchDraft | null>(() => (showWhere && j ? draftOf(s, j) : null))
   const draft0 = React.useRef(draft ? JSON.stringify({ ...draft, clientId: '', address: '', spot: null }) : '')
   if (!j) return null
@@ -262,7 +263,7 @@ export function EditProjectModal({ id, level }: { id: string; level: number }) {
           </div>
         </CatchLine>
         <CatchLine label="Their PO number"><TextInput value={po} onChange={(e) => setPo(e.target.value)} placeholder="Optional" /></CatchLine>
-        <CatchLine label="Contract amount"><TextInput inputMode="decimal" value={contract} onChange={(e) => setContract(e.target.value)} placeholder="From the estimate" /></CatchLine>
+        {seesMoney(s.role) && <CatchLine label="Contract amount"><TextInput inputMode="decimal" value={contract} onChange={(e) => setContract(e.target.value)} placeholder="From the estimate" /></CatchLine>}
       </div>
     </Modal>
   )

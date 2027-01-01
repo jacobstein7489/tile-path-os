@@ -7,7 +7,7 @@ import { immer } from 'zustand/middleware/immer'
 import { undone } from '@/tileos/lib/undo'
 import { showPop, type FlowStep } from '@/tileos/lib/pop'
 import type { Job, Role, PersonKey, Customer, SalesPerson } from '@/tileos/data/model'
-import { PEOPLE, fmtMoney, TEAM0, ROLES, ACCESS, applyTeam, moveLogins, type Member } from '@/tileos/data/model'
+import { PEOPLE, fmtMoney, TEAM0, ROLES, ACCESS, applyTeam, moveLogins, pagesOf, type Member } from '@/tileos/data/model'
 import { JOBS0, PRICING0, ROOMS, LOST0, CUSTOMERS, CUSTOMERS0, TILES, JOB_TILES, GROUTS, historyFor, roomPct, jobPct, hasSF, type Pricing, type Room, type HistEntry, type Tile, type Grout, type FileRec } from '@/tileos/data/jobs'
 import { DIARY0, IPOS0, type DiaryEntry, type IPO } from '@/tileos/data/field'
 import { sampleBills } from './data/bills'
@@ -51,8 +51,12 @@ export interface Rules {
   depositPct: number
   retainage: number
   reminderDays: number
+  /** (Jan 1) when each installer was sent his own page */
+  pageSent?: Record<string, string>
   /** (Dec 28) the reports each login sees, once one was ticked by hand (data/model reportsOf) */
   reportsFor?: Partial<Record<Role, string[]>>
+  /** the pages a login was given later and the admin unticked for it (model.ts pagesOf) */
+  pagesOff?: Partial<Record<Role, string[]>>
   /** the admin checks in when something is this many work days late (2 unless he changes it) */
   checkInDays?: number
   waste: { floors: number; walls: number; mosaic: number; large: number }
@@ -1047,9 +1051,9 @@ export function historyOf(s: Data, id: string): HistEntry[] {
   return [...(s.hist[id] || []), ...historyFor(id, job)]
 }
 /* names and what each login sees follow the store — rename someone or change a login and every screen follows */
-const syncTeam = (st: { team?: Member[]; access?: Record<Role, string[]> }) => {
+const syncTeam = (st: { team?: Member[]; access?: Record<Role, string[]>; rules?: Rules }) => {
   if (st.team) applyTeam(st.team)
-  if (st.access) Object.entries(st.access).forEach(([k, v]) => { ACCESS[k as Role] = v })
+  if (st.access) Object.entries(st.access).forEach(([k, v]) => { ACCESS[k as Role] = pagesOf(k as Role, v, st.rules?.pagesOff) })
 }
 /* CUSTOMERS (read all over) follows the clients in the store */
 let lastClients: Record<string, Customer> | undefined

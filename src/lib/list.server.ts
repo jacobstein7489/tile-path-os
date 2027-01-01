@@ -97,15 +97,25 @@ export async function leftFor(who: string): Promise<number> {
   return count || 0;
 }
 
+/** (Jan 1, 12:33, Jacob: "I gotta set them up with their login so they can see all their billing, their POs, their tasks") he opened his page: when, on
+ *  his own line of the team, so the office sees who has it and who never looked. Every few hours at most, and only if nobody changed that
+ *  line since it was read */
+export async function pageOpened(who: string): Promise<void> {
+  const { data } = await db().from(T).select("data,updated_at").eq("collection", "team").eq("id", who).maybeSingle(), m = data?.data, at = new Date().toISOString();
+  if (!m || (m.opened && Date.parse(at) - Date.parse(m.opened) < 4 * 3600_000)) return;
+  await db().from(T).update({ data: { ...m, opened: at }, client_id: "list-link", updated_at: at }).eq("collection", "team").eq("id", who).eq("updated_at", data.updated_at);
+}
+
 /* ---------------- the page ---------------- */
 const page = (body: string, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer" } });
 const GONE = "This link isn’t right. Ask the office for a new one.";
 
 /** the page for a link, or a plain "not here" when the link isn't a real one */
-export async function listPage(token: string): Promise<Response> {
+export async function listPage(token: string, q: { /** not a chat app looking at the link */ person?: boolean } = {}): Promise<Response> {
   const who = whoOfToken(token);
   if (!who) return page(renderNoPO(GONE), 404);
   try {
+    if (q.person) await pageOpened(who).catch(() => undefined);
     const [his, team] = await Promise.all([readHis(who), byIds("team", [who]).catch(() => [] as Row[])]), work = hisWork(his);
     const media = await mediaOf(work.jobs.flatMap((j) => j.fix.flatMap((f) => f.media)));
     return page(renderList({

@@ -133,7 +133,7 @@ export function SubPaperModal({ crew, kind, level }: { crew: PersonKey; kind: st
   const [busy, setBusy] = React.useState(false)
   const input = React.useRef<HTMLInputElement>(null)
   const file = fileId ? s.files.find((f) => f.id === fileId) : undefined
-  const canEdit = ['owner', 'pm', 'office', 'accounting'].includes(s.role)
+  const canEdit = ['owner', 'pm', 'office', 'accounting', 'site'].includes(s.role)
   const runs = std ? std.expires : true
   const ok = !!(std || name.trim()) && (!runs || !!expires || !!fileId)
   const up = async (f?: File) => {

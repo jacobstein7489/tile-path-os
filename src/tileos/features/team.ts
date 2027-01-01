@@ -1,6 +1,6 @@
 /* The admin's controls: who signs in, what they're called, and what each login sees. */
 import { useStore } from '@/tileos/store'
-import { PEOPLE, ROLES, reportsOf, type Member, type PersonKey, type Role } from '@/tileos/data/model'
+import { PEOPLE, ROLES, pagesOf, reportsOf, type Member, type PersonKey, type Role } from '@/tileos/data/model'
 import { REAL } from '@/tileos/lib/save'
 import { toast } from '@/tileos/lib/pop'
 
@@ -36,8 +36,9 @@ export function setAccess(role: Role, page: string, on: boolean) {
       ;(s.rules.reportsFor ||= {})[role] = on ? Array.from(new Set([...now, page])) : [...now.filter((p) => p !== page), ...(page === 'r-open' ? ['-r-open'] : [])]
       return
     }
-    const cur = s.access[role] || []
+    const cur = pagesOf(role, s.access[role], s.rules.pagesOff), off = (s.rules.pagesOff?.[role] || []).filter((p) => p !== page)
     s.access[role] = on ? Array.from(new Set([...cur, page])) : cur.filter((p) => p !== page)
+    ;(s.rules.pagesOff ||= {})[role] = on ? off : [...off, page]
   })
 }
 export function resetAccess(role: Role) {
@@ -46,6 +47,7 @@ export function resetAccess(role: Role) {
   S().commit((s) => {
     s.access[role] = [...def.nav]
     if (s.rules.reportsFor) delete s.rules.reportsFor[role]
+    if (s.rules.pagesOff) delete s.rules.pagesOff[role]
   }, `${roleName(role)} back to the standard pages`, { undo: false })
 }
 

@@ -9,13 +9,13 @@ export const Route = createFileRoute("/p/$token")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const token = tokenOf(request), u = new URL(request.url).searchParams;
+        const token = tokenOf(request), u = new URL(request.url).searchParams, { PAGES, byPerson } = await import("@/lib/poline");
         /* (Dec 28) asked before a link goes out: these pages are on the published site (lib/po pagesLive) */
-        if (token === "ready") { const { PAGES } = await import("@/lib/poline"); return new Response(PAGES, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }); }
+        if (token === "ready") { return new Response(PAGES, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }); }
         /* (Dec 29) opened by a person, not by WhatsApp drawing the link's little picture: the PO says when */
-        const q = { changed: u.has("changed"), failed: u.has("failed"), look: Number(u.get("look")) || 0, pdf: u.has("pdf"), person: !/bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|slack|skype|google|bing|curl|headless/i.test(request.headers.get("user-agent") || "bot") };
+        const q = { changed: u.has("changed"), failed: u.has("failed"), look: Number(u.get("look")) || 0, pdf: u.has("pdf"), person: byPerson(request.headers.get("user-agent")) };
         /* (Dec 31) "b." in front: his bills, for every PO he has (lib/bill.server) */
-        if (token.startsWith("b.")) { const { billsPage } = await import("@/lib/bill.server"); return billsPage(token, { edit: u.has("edit"), changed: q.changed, failed: q.failed, none: u.has("none") }); }
+        if (token.startsWith("b.")) { const { billsPage } = await import("@/lib/bill.server"); return billsPage(token, { edit: u.has("edit"), changed: q.changed, failed: q.failed, none: u.has("none"), person: q.person }); }
         /* (Dec 31) "g.": a builder's own page; "h.": one project's (lib/client.server) */
         if (/^[gh]\./.test(token)) { const { clientPage } = await import("@/lib/client.server"); return clientPage(token, { said: u.get("said") || undefined, changed: q.changed, failed: q.failed, est: u.get("est") || undefined }); }
         if (/^[ac]\./.test(token)) { const { openedPage } = await import("@/lib/pocheck.server"); return openedPage(token, q); }

@@ -14,6 +14,7 @@ import { useQbEstimates, qbCat, qbName, qbWhat, qbJobOf, EstTag, type TagCat } f
 import { moveEst } from './qbwon'
 import { jobEsts, sameWork, blankPO, TRY } from './poest'
 import { useSales, placesOf } from './reportsales'
+import { seesMoney } from './job/board'
 
 type JobLine = { key: string; name: string; of: string; sub: string; cat: TagCat; word?: string; go: () => void; rank: string }
 export function PoJobModal({ level }: { level: number }) {
@@ -25,7 +26,7 @@ export function PoJobModal({ level }: { level: number }) {
     const jobs = Object.values(s.jobs).filter((j) => !['closeout', 'complete', 'lost'].includes(j.stage))
     const pl = sales ? placesOf(sales) : null
     const out: JobLine[] = []
-    const about = (e: QbEst) => [e.doc ? `#${e.doc}` : '', qbWhat(e), fmtMoney(e.total)].filter(Boolean).join(' · ')
+    const about = (e: QbEst) => [e.doc ? `#${e.doc}` : '', qbWhat(e), seesMoney(s.role) ? fmtMoney(e.total) : ''].filter(Boolean).join(' · ')
     const old = addDays(TODAY, -365)
     /* waiting for a yes: all of them; when one's approved already, only what came after it (an extra) */
     const waiting = (list: QbEst[], yes: QbEst[]) => { const last = yes.map((e) => e.date).sort().pop() || ''; return list.filter((e) => qbCat(e) === 'sent' && e.date >= old && (!last || e.date > last)) }

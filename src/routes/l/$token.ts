@@ -8,8 +8,8 @@ export const Route = createFileRoute("/l/$token")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const { listPage } = await import("@/lib/list.server");
-        return listPage(tokenOf(request));
+        const [{ listPage }, { byPerson }] = await Promise.all([import("@/lib/list.server"), import("@/lib/poline")]);
+        return listPage(tokenOf(request), { person: byPerson(request.headers.get("user-agent")) });
       },
       POST: async ({ request }) => {
         const { listTick } = await import("@/lib/list.server");

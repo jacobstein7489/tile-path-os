@@ -12,7 +12,7 @@ export const PROJECT_STATUS: Record<ProjectStatusKey, { label: string; tone: Ton
   progress: { label: 'In progress', tone: 'ok', color: 'green' },
   hold: { label: 'On hold', tone: 'bad', color: 'red' },
   touchups: { label: 'Touch-ups', tone: 'warn', color: 'amber' },
-  done: { label: 'Finished', tone: 'neutral', color: 'teal' },
+  done: { label: 'Completed', tone: 'neutral', color: 'teal' },
 }
 export function stageStatus(job: Job): ProjectStatusKey {
   if (['awarded', 'setup', 'verification'].includes(job.stage)) return 'setup'

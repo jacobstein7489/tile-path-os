@@ -18,6 +18,7 @@ import { EstTag } from './qbestlist'
 import { ipoStatus, matStatus } from './postand'
 import { dayLabel, timeLabel, CAL_TODAY } from '@/tileos/data/calendar'
 import { jobMoney, billWhere } from './job/money-tab'
+import { seesMoney } from './job/board'
 import { crewFree } from './upcoming'
 import { billCash, billJobs, billedOn, BILL_TAG, hisPos, jobsSaid } from './crewbills'
 import { billSum, weekSaid } from '@/lib/crewbill'
@@ -171,8 +172,10 @@ const ProjectList = ({ s, jobs, showClient }: { s: Store; jobs: Job[]; showClien
       { label: 'Project', cell: (j) => <Two title={j.name} sub={showClient ? j.client : j.address} /> },
       { label: 'Status', w: 170, hide: 'md', cell: (j) => <EstTag cat={['closeout', 'complete'].includes(j.stage) ? 'approved' : j.stage === 'installation' ? 'estimating' : j.stage === 'punch' ? 'revision' : 'sent'} word={STAGE_LABEL[j.stage]} /> },
       { label: 'Installed', w: 120, hide: 'lg', cell: (j) => <span className="flex items-center gap-2"><span className="h-1.5 w-14 overflow-hidden rounded-full bg-wash-2"><span className="block h-full rounded-full bg-ok-500" style={{ width: `${j.pct || 0}%` }} /></span><span className="text-[0.78125rem] tnum text-muted">{j.pct || 0}%</span></span> },
-      { label: 'Invoiced', w: 110, right: true, hide: 'lg', cell: (j) => <span className="text-[0.8125rem] tnum text-muted">{jobMoney(j).billedPct}%</span> },
-      { label: 'Contract', w: 110, right: true, cell: (j) => <Money n={jobMoney(j).contract} /> },
+      ...(seesMoney(s.role) ? [
+        { label: 'Invoiced', w: 110, right: true, hide: 'lg' as const, cell: (j: Job) => <span className="text-[0.8125rem] tnum text-muted">{jobMoney(j).billedPct}%</span> },
+        { label: 'Contract', w: 110, right: true, cell: (j: Job) => <Money n={jobMoney(j).contract} /> },
+      ] : []),
     ]}
   />
 )
@@ -197,11 +200,12 @@ export function ClientProfile({ id, level }: { id: string; level: number }) {
   const paid = won.reduce((n, j) => n + jobMoney(j).paid, 0)
   const waitingOn = s.tasks.filter((t) => t.state === 'waiting' && js.some((j) => j.id === t.jobId) && /gc|client|owner/i.test(t.waitingOn || ''))
   const designers = s.designers.filter((d) => d.clients.includes(id))
+  /* (Jan 1) the site manager has the people and their jobs: what they pay isn't on his screen */
+  const cash = seesMoney(s.role)
   const tabs = [
     { key: 'overview', label: 'Now' },
     { key: 'projects', label: 'Projects', count: won.length },
-    { key: 'estimates', label: 'Estimates', count: ests.length },
-    { key: 'billing', label: 'Billing', count: money.length },
+    ...(cash ? [{ key: 'estimates', label: 'Estimates', count: ests.length }, { key: 'billing', label: 'Billing', count: money.length }] : []),
     { key: 'people', label: 'People', count: c.contacts.length },
   ]
   return (
@@ -215,9 +219,10 @@ export function ClientProfile({ id, level }: { id: string; level: number }) {
       lines={[...(c.phone ? [{ icon: <Phone />, text: c.phone, href: `tel:${c.phone}` }] : []), ...(c.email ? [{ icon: <Mail />, text: c.email, href: `mailto:${c.email}` }] : []), ...reachLines(c.more), ...(c.address ? [{ icon: <MapPin />, text: c.address }] : [])]}
       kpis={[
         { label: 'Open projects', value: live.length, sub: `${won.length} won with us`, tab: 'projects' },
+        ...(!cash ? [{ label: 'Waiting on them', value: waitingOn.length || '', sub: waitingOn.length ? 'for an answer' : 'Nothing open', tone: waitingOn.length ? 'warn' as const : undefined, tab: 'overview' }, { label: 'People', value: c.contacts.length || '', sub: c.contacts[0]?.name || 'Nobody yet', tab: 'people' }] : [
         { label: 'Estimates with them', value: fmtMoney(out.reduce((n, e) => n + estAmount(e), 0)), sub: out.length || working.length ? `${out.length} waiting · ${working.length} in the works` : 'None out now', tab: 'estimates' },
         { label: 'Under contract', value: fmtMoney(contract), sub: contract ? `${fmtMoney(invoiced)} invoiced so far` : 'Nothing open', tab: 'projects' },
-        { label: 'Open to collect', value: fmtMoney(toCollect), sub: openMoney.length ? `${openMoney.length} ${openMoney.length === 1 ? 'invoice' : 'invoices'} out` : 'Nothing out', tone: openMoney.some((m) => m.dueTone === 'bad' || m.dueTone === 'warn') ? 'warn' : undefined, tab: 'billing' },
+        { label: 'Open to collect', value: fmtMoney(toCollect), sub: openMoney.length ? `${openMoney.length} ${openMoney.length === 1 ? 'invoice' : 'invoices'} out` : 'Nothing out', tone: openMoney.some((m) => m.dueTone === 'bad' || m.dueTone === 'warn') ? 'warn' as const : undefined, tab: 'billing' }]),
       ]}
       tabs={tabs}
       tab={tab}
@@ -227,12 +232,12 @@ export function ClientProfile({ id, level }: { id: string; level: number }) {
       {tab === 'overview' && (
         <div className="grid grid-cols-[minmax(0,1fr)_18.75rem] gap-8 max-lg:grid-cols-1">
           <Section title="Open with them">
-            {out.map((e) => <OpenRow key={e.id} icon={<FileText />} tone="info" title={`${s.jobs[e.jobId].name} · ${e.id}`} sub={`Estimate with them · follow up ${e.followUp || 'Thu'}`} right={<Money n={estAmount(e)} />} onClick={() => s.open({ t: 'estimate', id: e.id })} />)}
-            {working.map((e) => { const x = estLabel(e); return <OpenRow key={e.id} icon={<FileText />} tone={x.tone} title={`${s.jobs[e.jobId].name} · ${e.id}`} sub={`We’re pricing it · ${x.label.toLowerCase()}`} right={<Money n={revTotal(curRev(e))} muted />} onClick={() => s.open({ t: 'estimate', id: e.id })} /> })}
-            {openMoney.map((m) => <OpenRow key={m.id} icon={<Receipt />} tone={m.dueTone === 'bad' ? 'bad' : 'warn'} title={`${s.jobs[m.jobId].name} · ${m.title}`} sub={`${m.ref ? `Invoice ${m.ref} · ` : ''}${m.due || 'Waiting for payment'}`} right={<Money n={(m.amount || 0) - (m.paid || 0)} />} onClick={() => s.open({ t: 'money', id: m.id })} />)}
+            {cash && out.map((e) => <OpenRow key={e.id} icon={<FileText />} tone="info" title={`${s.jobs[e.jobId].name} · ${e.id}`} sub={`Estimate with them · follow up ${e.followUp || 'Thu'}`} right={<Money n={estAmount(e)} />} onClick={() => s.open({ t: 'estimate', id: e.id })} />)}
+            {cash && working.map((e) => { const x = estLabel(e); return <OpenRow key={e.id} icon={<FileText />} tone={x.tone} title={`${s.jobs[e.jobId].name} · ${e.id}`} sub={`We’re pricing it · ${x.label.toLowerCase()}`} right={<Money n={revTotal(curRev(e))} muted />} onClick={() => s.open({ t: 'estimate', id: e.id })} /> })}
+            {cash && openMoney.map((m) => <OpenRow key={m.id} icon={<Receipt />} tone={m.dueTone === 'bad' ? 'bad' : 'warn'} title={`${s.jobs[m.jobId].name} · ${m.title}`} sub={`${m.ref ? `Invoice ${m.ref} · ` : ''}${m.due || 'Waiting for payment'}`} right={<Money n={(m.amount || 0) - (m.paid || 0)} />} onClick={() => s.open({ t: 'money', id: m.id })} />)}
             {waitingOn.map((t) => <OpenRow key={t.id} icon={<Hourglass />} tone="warn" title={t.title} sub={`${s.jobs[t.jobId]?.name} · we’re waiting on them · back ${t.followUp}`} onClick={() => s.open({ t: 'task', id: t.id })} />)}
             {live.map((j) => <OpenRow key={j.id} icon={<Building2 />} tone={j.status === 'bad' ? 'bad' : 'ok'} title={j.name} sub={`${STAGE_LABEL[j.stage]} · ${j.headline}`} right={<span className="tnum text-muted">{j.pct || 0}%</span>} onClick={() => s.open({ t: 'job', id: j.id })} />)}
-            {!out.length && !working.length && !openMoney.length && !live.length && <div className="py-6 text-[0.875rem] text-muted">Nothing open with them right now.</div>}
+            {!(cash && (out.length || working.length || openMoney.length)) && !waitingOn.length && !live.length && <div className="py-6 text-[0.875rem] text-muted">Nothing open with them right now.</div>}
           </Section>
           <div className="flex flex-col gap-6">
             <Section title="Who we deal with" right={<button onClick={() => setTab('people')} className="text-[0.78125rem] font-semibold text-brand-700 hover:underline">All {c.contacts.length}</button>}>
@@ -248,20 +253,20 @@ export function ClientProfile({ id, level }: { id: string; level: number }) {
                 {designers.map((d) => <button key={d.id} onClick={() => s.open({ t: 'designer', id: d.id })} className="flex w-full items-center gap-2 py-1.5 text-left text-[0.875rem] font-medium text-brand-700 hover:underline">{d.name}<ChevronRight className="h-4 w-4" /></button>)}
               </Section>
             )}
-            <Section title="Money so far">
+            {cash && <Section title="Money so far">
               <dl className="flex flex-col gap-1.5 text-[0.84375rem]">
                 <div className="flex justify-between"><dt className="text-muted">Invoiced</dt><dd className="font-medium tnum text-ink">{fmtMoney(invoiced)}</dd></div>
                 <div className="flex justify-between"><dt className="text-muted">Paid</dt><dd className="font-medium tnum text-ink">{fmtMoney(paid)}</dd></div>
                 <div className="flex justify-between border-t border-line-2 pt-1.5"><dt className="text-muted">Open</dt><dd className="font-bold tnum text-ink">{fmtMoney(invoiced - paid)}</dd></div>
               </dl>
-            </Section>
+            </Section>}
             {c.notes && <Section title="Notes"><p className="text-[0.84375rem] leading-relaxed text-ink-2">{c.notes}</p></Section>}
           </div>
         </div>
       )}
       {tab === 'projects' && <ProjectList s={s} jobs={won} />}
-      {tab === 'estimates' && <EstList s={s} ests={ests} />}
-      {tab === 'billing' && (
+      {cash && tab === 'estimates' && <EstList s={s} ests={ests} />}
+      {cash && tab === 'billing' && (
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-3 gap-3 max-sm:grid-cols-1">
             {[{ l: 'Invoiced', v: invoiced }, { l: 'Paid', v: paid }, { l: 'Open', v: invoiced - paid }].map((x) => (
@@ -340,7 +345,7 @@ export function DesignerProfile({ id, level }: { id: string; level: number }) {
         { key: 'overview', label: 'Now' },
         { key: 'projects', label: 'Projects', count: won.length },
         { key: 'tiles', label: 'Tile picks', count: tiles.length },
-        { key: 'estimates', label: 'Estimates', count: ests.length },
+        ...(seesMoney(s.role) ? [{ key: 'estimates', label: 'Estimates', count: ests.length }] : []),
       ]}
       tab={tab}
       setTab={setTab}
@@ -363,7 +368,7 @@ export function DesignerProfile({ id, level }: { id: string; level: number }) {
         </div>
       )}
       {tab === 'projects' && <ProjectList s={s} jobs={won} showClient />}
-      {tab === 'estimates' && <EstList s={s} ests={ests} />}
+      {tab === 'estimates' && seesMoney(s.role) && <EstList s={s} ests={ests} />}
       {tab === 'tiles' && (
         tiles.length ? (
           <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
@@ -415,9 +420,9 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
       lead={<Avatar who={id} size={56} />}
       kind={`Installer · ${info.trade}${info.region ? ` · ${info.region}` : ''}`}
       name={PEOPLE[id].name}
-      onEdit={['owner', 'pm', 'office'].includes(s.role) ? () => s.open({ t: 'installerform', id }) : undefined}
+      onEdit={['owner', 'pm', 'office', 'site'].includes(s.role) ? () => s.open({ t: 'installerform', id }) : undefined}
       /* (Dec 31) his own page, the way he sees it: his jobs, what's left for him, his bill (a builder's has Their page in the same place) */
-      action={['owner', 'pm', 'office', 'site', 'accounting'].includes(s.role) ? <Button icon={<Eye />} onClick={() => s.open({ t: 'billpage', crew: id, side: 'work' })} data-sub-page>His page</Button> : undefined}
+      action={['owner', 'pm', 'office', 'site', 'accounting'].includes(s.role) ? <Button icon={<Eye />} onClick={() => s.open({ t: 'hispages', crew: id })} data-sub-page>His page</Button> : undefined}
       /* (Dec 8) what's still open on his projects, and when — sent to him on WhatsApp */
       footer={['owner', 'pm', 'office', 'site'].includes(s.role) ? <Button className="ml-auto" variant="primary" icon={<ListChecks />} onClick={() => s.open({ t: 'sendlist', who: id })} data-sub-sendlist>Send him what’s left</Button> : undefined}
       lines={[...(mem?.phone ? [{ icon: <Phone />, text: mem.phone, href: `tel:${mem.phone}` }] : []), ...(mem?.email ? [{ icon: <Mail />, text: mem.email, href: `mailto:${mem.email}` }] : []), ...reachLines(mem?.more), { icon: <HardHat />, text: now ? `On ${s.jobs[now.jobId]?.name} · ${now.workers || 2} people` : 'Not on a job' }, { icon: <CalendarDays />, text: free ? (free.iso === TODAY ? 'Free now' : `Free from ${shortDate(free.iso)}`) : '' }].filter((l) => l.text)}
@@ -516,7 +521,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
         />
       )}
       {tab === 'prices' && <CrewPrices crew={id} canEdit={['owner', 'pm', 'office'].includes(s.role)} />}
-      {tab === 'papers' && <PapersList crew={id} canEdit={['owner', 'pm', 'office', 'accounting'].includes(s.role)} />}
+      {tab === 'papers' && <PapersList crew={id} canEdit={['owner', 'pm', 'office', 'accounting', 'site'].includes(s.role)} />}
     </Profile>
   )
 }

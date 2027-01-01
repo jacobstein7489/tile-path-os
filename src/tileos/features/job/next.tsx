@@ -96,7 +96,7 @@ export function NextUp({ job, onStep }: { job: Job; onStep: (k: string) => void 
   if (job.stage === 'closeout' && finalBill)
     return <Card tone="mine" mark={<Mark tone="mine"><Receipt /></Mark>} top="Next" title="The final invoice" action={<Button variant="primary" icon={<Receipt />} onClick={() => s.open({ t: 'money', id: finalBill.id })}>Final invoice</Button>} />
   if (job.stage === 'complete')
-    return <Card tone="calm" mark={<Mark tone="calm"><Check /></Mark>} top="Closed" title="This project is done" sub={job.dates?.finish ? `Finished ${job.dates.finish} · paid and closed` : 'Paid and closed'} />
+    return <Card tone="calm" mark={<Mark tone="calm"><Check /></Mark>} top="Closed" title="This project is done" sub={job.dates?.finish ? `Completed ${job.dates.finish} · paid and closed` : 'Paid and closed'} />
   return null
 }
 

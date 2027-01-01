@@ -53,14 +53,15 @@ async function readAll(crew: string) {
 const openOne = (bills: Row<CrewBill>[]) => bills.filter((b) => !b.data.before && (b.data.state === "sent" || b.data.state === "back")).sort((a, b) => b.data.at.localeCompare(a.data.at))[0];
 const jobLeft = (pos: PoRow[], crew: string, bills: Row<CrewBill>[], skip?: string) => openPos(pos, crew).map((p) => ({ p, left: leftOf(p, bills.map((b) => b.data), skip) }));
 
-export async function billsPage(token: string, q: { edit?: boolean; changed?: boolean; failed?: boolean; none?: boolean } = {}): Promise<Response> {
+export async function billsPage(token: string, q: { edit?: boolean; changed?: boolean; failed?: boolean; none?: boolean; /** not a chat app looking at the link */ person?: boolean } = {}): Promise<Response> {
   try {
     const crew = crewOfToken(token);
     if (!crew) return page(renderNoPO("This link isn’t right. Ask the office for a new one."), 404);
     const { pos, bills, jobs, who } = await readAll(crew), open = openOne(bills)?.data, name = (id: string) => String(jobs.get(id)?.name || "Your job");
     const link = (p: PoRow) => { const t = poToken(p.id, crew); return t ? `/p/${t}` : undefined; };
     /* (Dec 31) what's left for him is the other side of the same page */
-    const { leftFor, pagesOf } = await import("./list.server");
+    const { leftFor, pagesOf, pageOpened } = await import("./list.server");
+    if (q.person) await pageOpened(crew).catch(() => undefined);
     const v: BillsPage = {
       tabs: pagesOf(crew, true), left: await leftFor(crew).catch(() => 0),
       name: firstName(who, known(crew)) || "there", week: weekSaid(mondayOf(today())), checker: (await checkerOf()).name,

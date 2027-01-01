@@ -85,7 +85,7 @@ import { SettingsPage, AddPersonModal, InviteModal } from '@/tileos/features/set
 import { EstLogModal } from '@/tileos/features/estchanges'
 import { CrewView } from '@/tileos/features/crew'
 import { PayPage, PayWeekModal } from '@/tileos/features/pay-page'
-import { BillNewModal, BillPageModal, CrewBillModal } from '@/tileos/features/crewbill-ui'
+import { BillNewModal, BillPageModal, CrewBillModal, HisPagesModal } from '@/tileos/features/crewbill-ui'
 import { ProgressModal } from '@/tileos/features/progress-page'
 import { IncomingWatcher } from '@/tileos/features/incoming'
 import { DidItModal } from '@/tileos/features/didit'
@@ -279,6 +279,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'event': return <EventModal id={m.id} level={level} notes={!!m.notes} />
     case 'crewbill': return <CrewBillModal id={m.id} level={level} />
     case 'billpage': return <BillPageModal crew={m.crew} side={m.side} level={level} />
+    case 'hispages': return <HisPagesModal crew={m.crew} level={level} />
     case 'crewbillnew': return <BillNewModal crew={m.crew} before={m.before} level={level} />
     case 'layout': return <LayoutModal jobId={m.jobId} room={m.room} surface={m.surface} tile={m.tile} level={level} />
     case 'layouts': return <LayoutsModal jobId={m.jobId} level={level} />

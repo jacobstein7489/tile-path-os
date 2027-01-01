@@ -12,7 +12,7 @@ import { DEPOSIT_WAY, type DepositWay } from './progressbill'
 import { Modal, Menu, MenuItem, MenuLabel, MenuCheck, MenuSep } from '@/tileos/components/ui/overlay'
 import { Page, Card, HEAD_ROW } from '@/tileos/components/ui/page'
 import { cn } from '@/tileos/lib/utils'
-import { ROLES, PEOPLE, ACCESS_PAGES, reportsOf, LOGIN_TYPES, untakenSpot, type Role, type PersonKey } from '@/tileos/data/model'
+import { ROLES, PEOPLE, ACCESS_PAGES, pagesOf, reportsOf, LOGIN_TYPES, untakenSpot, type Role, type PersonKey } from '@/tileos/data/model'
 import { MAT_RULES0, MAT_RULE_ROWS } from '@/tileos/data/takeoff'
 import { picksOf, ROLE, ROLE_LABEL, type MatRole } from './takeoff'
 import { poApprovers } from './flows'
@@ -543,7 +543,7 @@ export function AddPersonModal({ level }: { level: number }) {
       <div className="mt-4 rounded-xl bg-wash px-3.5 py-3">
         <div className="text-[0.78125rem] font-semibold text-muted">They’ll see</div>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {ACCESS_PAGES.filter((pg) => (pg.key.startsWith('r-') ? reportsOf(role, s.rules.reportsFor?.[role]).includes(pg.key) : (s.access[role] || []).includes(pg.key))).map((pg) => <span key={pg.key} className="inline-flex h-7 items-center rounded-full bg-white px-2.5 text-[0.78125rem] font-semibold text-ink-2 ring-1 ring-line">{pg.label}</span>)}
+          {ACCESS_PAGES.filter((pg) => (pg.key.startsWith('r-') ? reportsOf(role, s.rules.reportsFor?.[role]).includes(pg.key) : pagesOf(role, s.access[role], s.rules.pagesOff).includes(pg.key))).map((pg) => <span key={pg.key} className="inline-flex h-7 items-center rounded-full bg-white px-2.5 text-[0.78125rem] font-semibold text-ink-2 ring-1 ring-line">{pg.label}</span>)}
         </div>
         <div className="mt-2 text-[0.75rem] text-muted">Change it any time under What each login sees.</div>
       </div>
@@ -837,7 +837,7 @@ function AccessTab() {
   const cols = INSIDE
   /* a phone: one login at a time */
   const [who, setWho] = React.useState<Role>(cols.find((r) => r.key === 'accounting')?.key || cols[1].key)
-  const list = (r: Role) => s.access[r] || []
+  const list = (r: Role) => pagesOf(r, s.access[r], s.rules.pagesOff)
   const sees = (r: Role, k: string) => r === 'owner' || (k.startsWith('r-') ? reportsOf(r, s.rules.reportsFor?.[r]).includes(k) : list(r).includes(k))
   const n = (r: Role) => s.team.filter((m) => m.role === r && m.status !== 'off').length
   const people = (r: Role) => s.team.filter((m) => m.role === r && m.status !== 'off').map((m) => PEOPLE[m.key]?.short || m.first).join(', ')

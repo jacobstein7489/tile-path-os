@@ -126,7 +126,7 @@ export const TAG: Record<TagCat, { word: string; bg: string; fg: string }> = {
   bad: { word: 'Not in QuickBooks', bg: '#fbeae8', fg: '#b02a1e' },
   /* a project's own two: a repair, and one that's finished */
   repair: { word: 'Repair', bg: '#fbecf1', fg: '#a02c50' },
-  done: { word: 'Finished', bg: '#e7f4f2', fg: '#176b61' },
+  done: { word: 'Completed', bg: '#e7f4f2', fg: '#176b61' },
 }
 /** (Dec 26, 18:23, Jacob: "one is bigger, one is smaller. I don't care if the words are big or small. Everything needs to be
  *  consistent") the same word in the same color everywhere, and every one the same size, whatever the word */

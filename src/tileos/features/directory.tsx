@@ -2,7 +2,7 @@
  * Same page every time: big header, filters on top, one list; every row opens the whole record. */
 import * as React from 'react'
 import { PageMore } from '@/tileos/components/ui/pagemore'
-import { RefreshCw, Plus, X, Upload, Building2, PenTool, HardHat, Truck, Boxes, Hammer, Package, Shapes, FileClock, CircleDollarSign, Hourglass, CalendarCheck, HandCoins, AlarmClock, Archive, MoreHorizontal, ArchiveRestore, ShieldCheck } from 'lucide-react'
+import { RefreshCw, Plus, X, Upload, Building2, PenTool, HardHat, Truck, Boxes, Hammer, Package, Shapes, FileClock, CircleDollarSign, Hourglass, CalendarCheck, HandCoins, AlarmClock, Archive, MoreHorizontal, ArchiveRestore, ShieldCheck, Smartphone } from 'lucide-react'
 import { toast } from '@/tileos/lib/pop'
 import { useStore } from '@/tileos/store'
 import { Button, Avatar, TextInput, Chip } from '@/tileos/components/ui/core'
@@ -24,6 +24,7 @@ import type { Reach } from '@/tileos/data/model'
 import { PhoneInput, EmailInput, isEmail, isPhone } from './reach'
 import { supplierNamed } from './mailout'
 import { papersWord } from './subpapers'
+import { seesMoney } from './job/board'
 
 const DONE = ['complete']
 const PRICING = ['request', 'estimating', 'proposal', 'followup']
@@ -116,6 +117,8 @@ export function ClientsPage() {
   const pick = (k: typeof tab) => () => setTab(tab === k ? 'all' : k)
   const live = every.filter((c) => !isOff(s, 'client', c.id))
   const owedAll = live.reduce((n, c) => n + owed(c.id), 0)
+  /* (Jan 1) the site manager has the people and their jobs, never what they owe */
+  const cash = seesMoney(s.role)
   return (
     <Page
       title="Contacts"
@@ -128,8 +131,8 @@ export function ClientsPage() {
           items={[
             { key: 'all', label: 'All clients', count: live.length, icon: <Building2 />, color: 'slate', on: tab === 'all', onClick: () => setTab('all') },
             { key: 'active', label: 'With open work', count: live.filter((c) => active(c.id)).length, icon: <Hammer />, color: 'blue', on: tab === 'active', onClick: pick('active') },
-            { key: 'estimates', label: 'Estimates with them', count: live.filter((c) => estOut(c.id) > 0).length, icon: <FileClock />, color: 'cyan', on: tab === 'estimates', onClick: pick('estimates') },
-            { key: 'owe', label: 'Owe us money', count: live.filter((c) => owed(c.id) > 0).length, sub: owedAll ? fmtMoney(owedAll) : undefined, icon: <CircleDollarSign />, color: 'amber', on: tab === 'owe', onClick: pick('owe') },
+            ...(!cash ? [] : [{ key: 'estimates', label: 'Estimates with them', count: live.filter((c) => estOut(c.id) > 0).length, icon: <FileClock />, color: 'cyan' as BubbleColor, on: tab === 'estimates', onClick: pick('estimates') },
+            { key: 'owe', label: 'Owe us money', count: live.filter((c) => owed(c.id) > 0).length, sub: owedAll ? fmtMoney(owedAll) : undefined, icon: <CircleDollarSign />, color: 'amber' as BubbleColor, on: tab === 'owe', onClick: pick('owe') }]),
             offBubble(offList.length, tab === 'off', pick('off')),
           ]}
         />
@@ -148,7 +151,7 @@ export function ClientsPage() {
             <Th className="xl:w-[16rem]" sort={th('name')}>Client</Th>
             <Th w="13rem" className="max-lg:hidden" sort={th('contact')}>Main contact</Th>
             <Th w="11rem" className="max-md:hidden" sort={th('projects', 'num')}>Projects</Th>
-            <Th w="8rem" right className="max-lg:hidden" sort={th('owed', 'num')}>Open to collect</Th>
+            {cash && <Th w="8rem" right className="max-lg:hidden" sort={th('owed', 'num')}>Open to collect</Th>}
             <Th w="3.25rem" />
           </tr>
         </thead>
@@ -166,7 +169,7 @@ export function ClientsPage() {
                 </Td>
                 <Td className="break-words text-[0.875rem] text-ink-2 max-lg:hidden">{c.contacts[0]?.name || <span className="text-faint"></span>}</Td>
                 <Td className="text-[0.875rem] max-md:hidden">{live.length ? `${live.length - pricing} active${pricing ? ` · ${pricing} pricing` : ''}` : <span className="text-muted">None open</span>}</Td>
-                <Td right className={cn('tnum max-lg:hidden', o ? 'text-ink' : 'text-faint')}>{o ? fmtMoney(o) : ''}</Td>
+                {cash && <Td right className={cn('tnum max-lg:hidden', o ? 'text-ink' : 'text-faint')}>{o ? fmtMoney(o) : ''}</Td>}
                 <Td><ActiveMenu kind="client" id={c.id} name={c.name} /></Td>
               </Tr>
             )
@@ -272,10 +275,12 @@ export function SubsPage() {
   })
   const th = (k: string, kind?: SortCol['kind']) => ({ k, on: so.sort, onSort: so.toggle, kind })
   const pick = (k: typeof tab) => () => setTab(tab === k ? 'all' : k)
+  /* (Jan 1, 12:33) each installer's own page: who has it, and sending it to him */
+  const canPut = ['owner', 'pm', 'office', 'site', 'accounting'].includes(s.role)
   return (
     <Page
       title="Contacts"
-      actions={<><Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'installerform' })}>New installer</Button><PageMore label="More" items={[{ label: 'Import', hint: 'From a spreadsheet', icon: <Upload className="h-4 w-4" />, onSelect: () => s.open({ t: 'import', kind: 'installer' }), mark: 'data-import' }]} /></>}
+      actions={<>{canPut && <Button icon={<Smartphone />} onClick={() => s.open({ t: 'hispages' })} className="max-sm:flex-none max-sm:px-3.5 max-sm:[&_svg]:hidden" data-their-pages>Their pages</Button>}<Button variant="primary" icon={<Plus />} onClick={() => s.open({ t: 'installerform' })}>New installer</Button><PageMore label="More" items={[{ label: 'Import', hint: 'From a spreadsheet', icon: <Upload className="h-4 w-4" />, onSelect: () => s.open({ t: 'import', kind: 'installer' }), mark: 'data-import' }]} /></>}
       top={
         <>
         <DirTabs on="subs" />

@@ -3480,11 +3480,11 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
   const detailShown = own && saysMore(own, t.title) ? own : ''
   const job = s.jobs[t.jobId]
   const me = meOf(s.role)
-  const admin0 = s.role === 'owner' || s.role === 'pm'
-  /* (Dec 28) someone else's: the admin has every button they have, and Remind them; anyone else reminds them */
+  /* (Dec 28) someone else's: the admin has every button they have, and Remind them; anyone else reminds them. (Jan 1, 11:41, Jacob: "you
+     gotta give to Yakov more access") The site manager too, on the jobs: not on money or prices */
+  const admin = s.role === 'owner' || s.role === 'pm' || (s.role === 'site' && !!job && !['Money', 'Pricing'].includes(t.type))
   const others = t.owner !== me && !isMine(t, s.role)
-  const theirs = others && !admin0
-  const admin = s.role === 'owner' || s.role === 'pm'
+  const theirs = others && !admin
   const canDate = t.state === 'now' && (!theirs || admin)
   const from = taskOrigin(t)
   const hasAction = !!t.action && t.state !== 'done' && t.action.kind !== 'open-job'
@@ -3747,7 +3747,7 @@ export function TaskModal({ id, level, ordered, follow, cal, reply, inbox }: { i
         {job?.client && <WinRow k="billto" label="Client" value={<span data-task-bill-to>{job.client}</span>} {...(s.clients[job.clientId] ? { tap: true, onClick: () => s.open({ t: 'customer', id: job.clientId }) } : {})} />}
       </> : touch.length && job && !panel && t.state !== 'done' ? <TouchDoer list={touch} job={job} canChange={!['crew', 'client', 'accounting'].includes(s.role)} /> : undefined}
       actions={tiles}
-      remind={others && admin0 && !panel && (t.state === 'now' || t.state === 'waiting') && PEOPLE[t.owner] ? { who: t.owner, onRemind: () => { remindTask(t); s.close() } } : undefined}
+      remind={others && admin && !panel && (t.state === 'now' || t.state === 'waiting') && PEOPLE[t.owner] ? { who: t.owner, onRemind: () => { remindTask(t); s.close() } } : undefined}
       /* (Dec 24) your own to-do: the circle before its name finishes it (Done, one tap) */
 
       onBack={panel ? () => setPanel(null) : undefined}

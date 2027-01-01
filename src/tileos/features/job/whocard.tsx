@@ -8,7 +8,7 @@ import { cn } from '@/tileos/lib/utils'
 import { useStore, addHist, meOf, type Store } from '@/tileos/store'
 import { CUSTOMERS } from '@/tileos/data/jobs'
 import { designerOf } from '@/tileos/data/directory'
-import { PEOPLE, crewInfo, type Job, type PersonKey, type Reach } from '@/tileos/data/model'
+import { PEOPLE, crewInfo, runsJobs, type Job, type PersonKey, type Reach } from '@/tileos/data/model'
 import { Pop } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { onlyClientsOwn } from '../jobcontacts'
@@ -61,7 +61,7 @@ const FOOT = 'flex h-11 w-full items-center gap-2 border-t border-line-2 px-4 te
 export function WhoCard({ job, kind, trigger }: { job: Job; kind: WhoKind; trigger: React.ReactNode }) {
   const s = useStore(), [open, setOpen] = React.useState(false), w = whoOf(s, job, kind)
   if (!w) return <>{trigger}</>
-  const office = ['owner', 'pm', 'office', 'estimator'].includes(s.role), go = (m: { t: string; [k: string]: unknown }) => { setOpen(false); s.open(m) }
+  const office = runsJobs(s.role), go = (m: { t: string; [k: string]: unknown }) => { setOpen(false); s.open(m) }
   const change = <button type="button" className={FOOT} data-who-change={kind}>Change the {w.word.toLowerCase()}</button>
   return (
     <Pop open={open} onOpenChange={setOpen} sheet width={340} className="overflow-hidden p-0" trigger={trigger}>

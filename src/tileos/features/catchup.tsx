@@ -83,7 +83,7 @@ const WHERE: { key: Where; label: string }[] = [
   { key: 'ready', label: 'Ready for the crew' },
   { key: 'installing', label: 'In progress' },
   { key: 'touchups', label: 'Touch-ups' },
-  { key: 'done', label: 'Finished' },
+  { key: 'done', label: 'Completed' },
 ]
 const whereWord = (w: Where) => WHERE.find((x) => x.key === w)!.label
 /** where it stands, each with its own mark — the same marks and colors as the bubbles on Projects */

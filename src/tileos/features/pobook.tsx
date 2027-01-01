@@ -55,6 +55,7 @@ import { TryCut, useTry } from './trycutui'
 import { byRate, inCents, sumOf } from '@/lib/poline'
 import { savePoPdf } from './popaper'
 import { ratesOn, whereFrom } from './hisprice'
+import { seesMoney } from './job/board'
 
 /* a phone's two buttons at the foot: side by side when they fit (what's next is the wide one), else each the whole line */
 const ALSO = 'max-sm:grow'
@@ -233,11 +234,13 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
   const seed = React.useMemo(() => (!job || reading ? noEdits() : draft && !sel ? editsFrom(outOfRooms(draft.lines, est0()), baseOf(draft.crew), draft.crew) : noEdits(job.qb?.work?.[key])), [reading, key, instead, sel, fresh]) // eslint-disable-line react-hooks/exhaustive-deps
   const e = ed?.key === key ? ed.e : seed
   const free = crewFree(s)
-  const { sold } = job ? soldOf(s, jobId, on) : { sold: 0 }
+  /* (Jan 1) the site manager has the POs too: what the installer is paid, never what the customer pays */
+  const cash = seesMoney(s.role)
+  const { sold } = job && cash ? soldOf(s, jobId, on) : { sold: 0 }
   const limit = s.rules.laborPct || LABOR_LINE
   const est = !job || reading ? null : poFromEstimates(s, jobId, rateOf(crew), undefined, on)
   /* (Dec 30, 18:47) a discount being tried: every percent here is of what the estimate comes to with it */
-  const tr = useTry(key, est, sold, cut)
+  const tr = useTry(key, cash ? est : null, sold, cut)
   /* a PO is out for this already: this one is for what isn't on it yet. The same installer has one PO on a job: more work
      goes on it */
   const out = livePOs(s, jobId).filter((p) => p.id !== instead)
@@ -409,7 +412,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
   const alone1 = way !== 'few' && picked ? crews.filter((r) => r.crew === picked).map((r) => ({ ...r, right: <span className="text-[0.9375rem] font-semibold text-brand-700">Change</span> })) : null
   const see = (id: string) => s.open({ t: 'qbest', id, ids: every1.length > 1 ? [...every1].reverse().map((x) => x.id) : undefined })
   const lone = every1.length === 1 ? every1[0] : undefined
-  const whichEst = every1.length > 1 ? <EstPick ests={every1} on={on || []} yes={appr.map((x) => x.id)} has={(id) => { const p = out.find((x) => x.ests?.includes(id)); return p ? `${PEOPLE[p.crew].short} has it` : waits.some((x) => x.id === id) ? 'pending' : '' }} onPick={(ids) => { setSel(ids); setFew(false); setPicks([]); shutMany(); kept.clear() }} />
+  const whichEst = !cash ? (lone?.doc ? `Estimate #${lone.doc}` : undefined) : every1.length > 1 ? <EstPick ests={every1} on={on || []} yes={appr.map((x) => x.id)} has={(id) => { const p = out.find((x) => x.ests?.includes(id)); return p ? `${PEOPLE[p.crew].short} has it` : waits.some((x) => x.id === id) ? 'pending' : '' }} onPick={(ids) => { setSel(ids); setFew(false); setPicks([]); shutMany(); kept.clear() }} />
     : lone ? <button type="button" onClick={() => see(lone.id)} className="rounded text-left underline-offset-[0.1875rem] outline-none transition-colors hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-white/60" data-po-est-line>Estimate{lone.doc ? ` #${lone.doc}` : ''}, {fmtMoney(lone.total)}{wait ? ', still pending' : ''}</button>
       : sold ? `Estimate, ${fmtMoney(sold)}` : undefined
   const pays = !!picked && (way === 'one' || way === 'few' || !!o1)
@@ -451,7 +454,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
         tools={reading ? undefined : <>
           {pays && rows.length > 0 && !wait && <PreviewButton disabled={!!look} onClick={() => setSending(way === 'few' ? 'ask' : 'see')} />}
           {(on?.length === 1 || listed || (pays && rows.length > 0)) && (
-            <MoreTools onBulk={pays && rows.length > 0 ? flipMany : undefined} onTry={trying && !tr.t.open ? () => tr.set({ open: true }) : undefined} on={pays && b1 ? each : undefined} onFlip={pays && b1 ? flip : undefined} memo={memo} onMemo={rows.some((l) => l.note) ? flipMemo : undefined} est={on?.length === 1 ? () => see(on[0]) : undefined}>
+            <MoreTools onBulk={pays && rows.length > 0 ? flipMany : undefined} onTry={trying && !tr.t.open ? () => tr.set({ open: true }) : undefined} on={pays && b1 ? each : undefined} onFlip={pays && b1 ? flip : undefined} memo={memo} onMemo={rows.some((l) => l.note) ? flipMemo : undefined} est={cash && on?.length === 1 ? () => see(on[0]) : undefined}>
               {saves && <span className="sm:hidden"><MenuItem icon={<Save className="h-4 w-4" />} onSelect={() => send(false)} data-book-draft>Save as a draft</MenuItem></span>}
               {listed && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={remove} data-book-delete>Delete this PO</MenuItem></>}
             </MoreTools>
@@ -610,11 +613,11 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
   /* a change he's asked to approve: that's what's shown */
   const est = poFromEstimates(s, p.jobId, () => 0, undefined, p.ests)
   const lines = withFloors(draft ? withFree(s, draft) : (has && p.check?.lines) || p.lines, est?.lines)
-  const ratio = poRatio(s, { jobId: p.jobId, lines, changes: p.changes, ests: p.ests })
+  const cash = seesMoney(s.role), ratio0 = poRatio(s, { jobId: p.jobId, lines, changes: p.changes, ests: p.ests }), ratio = cash ? ratio0 : { ...ratio0, sold: 0 }
   const from = jobEsts(s, p.jobId).filter((e) => p.ests?.includes(e.id)), made = from.filter((e) => e.doc).map((e) => `#${e.doc}`)
-  const see = from.length === 1 ? () => s.open({ t: 'qbest', id: from[0].id }) : undefined
+  const see = cash && from.length === 1 ? () => s.open({ t: 'qbest', id: from[0].id }) : undefined
   /* (Dec 30, 18:47) a discount asked for after his PO is out: tried here the same way */
-  const tr = useTry(workKey(p.ests), est, ratio.sold, cut)
+  const tr = useTry(workKey(p.ests), cash ? est : null, ratio.sold, cut)
   const total = ratio.total
   const who = PEOPLE[p.crew].short
   const x = ipoStatus(p)
@@ -677,7 +680,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
         </Menu>
       ) : p.status === 'Rejected' ? <>
         {/* (Jan 1, 11:48, Jacob: "so he turned it down. What's next?") somebody else, or him again with something changed (his price) */}
-        <Button onClick={() => s.swap({ t: 'book', jobId: p.jobId, crew: p.crew, instead: p.id, ests: p.ests })} className={ALSO} data-ipo-redo>Change it for {who}</Button>
+        <Button onClick={() => s.swap({ t: 'book', jobId: p.jobId, crew: p.crew, instead: p.id, ests: p.ests })} className={ALSO} data-ipo-redo>Send to {who} again</Button>
         <Button variant="primary" onClick={() => s.swap({ t: 'book', jobId: p.jobId, instead: p.id, ests: p.ests })} className={NEXT} data-ipo-next>Pick another installer</Button>
       </> : null)
   const tag = <span data-ipo-status><EstTag cat={x.cat} word={x.label} /></span>

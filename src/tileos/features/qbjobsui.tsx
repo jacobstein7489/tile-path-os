@@ -38,7 +38,7 @@ export function QbJobsModal({ level }: { level: number }) {
   const list = st.k === 'ok' ? st.list : []
   const parts: Part[] = ([
     { key: 'going', label: 'Going', rows: list.filter((j) => j.won && !j.finished && !j.match) },
-    { key: 'done', label: 'Finished', rows: list.filter((j) => j.won && j.finished && !j.match) },
+    { key: 'done', label: 'Completed', rows: list.filter((j) => j.won && j.finished && !j.match) },
     { key: 'notwon', label: 'Estimates not won yet', rows: list.filter((j) => !j.won && !j.match) },
     { key: 'here', label: 'In Tile OS already', rows: list.filter((j) => !!j.match) },
   ] as Part[]).filter((p) => p.rows.length)

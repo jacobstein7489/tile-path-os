@@ -3,7 +3,7 @@
  * "Starts Dec 28 · 18 days", "47% · Ends Dec 18"). A tap opens that stage: what's in it, and the one thing to do there.
  * On a phone: the bars (each one a tap), and the one going on in words under them. */
 import * as React from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Play } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Pop } from '@/tileos/components/ui/overlay'
 import { Button } from '@/tileos/components/ui/core'
@@ -17,7 +17,7 @@ import { whenOf } from '../projectlist'
 import { readyForCrew } from '../flows'
 import { hasProgress } from './progress-tab'
 import { seesMoney, type BoardTab } from './board'
-import { canSetStatus, StatusMenu } from '../status'
+import { canSetStatus, offHold, StatusMenu } from '../status'
 
 type Bit = { t: string; tone?: 'bad' | 'warn' }
 const noDay = (d?: string) => (d || '').replace(/^[A-Z][a-z]{2},\s*/, '')
@@ -125,6 +125,8 @@ export function StageNow({ job, onTab }: { job: Job; /** a tab of the project (P
         }>
         <StageCard job={job} x={cur} tracks={tracks} problems={problems} current close={() => setOpen(false)} onTab={onTab} />
       </Pop>
+      {/* (Jan 1, 11:40, Jacob: "Yaakov should have access to take a project off hold… It should be very easy for him to do so") */}
+      {job.hold && can && <button type="button" onClick={() => offHold(job.id)} className="on-paper mt-3 inline-flex h-9 items-center gap-2 rounded-full bg-[#f7f4ed] px-4 text-[0.875rem] font-semibold text-forest-800 outline-none transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-white/60 max-lg:h-10 max-lg:text-[0.9375rem]" data-off-hold><Play className="h-3.5 w-3.5 fill-current" aria-hidden />Take it off hold</button>}
     </div>
   )
 }
@@ -224,7 +226,7 @@ function StageCard({ job, x, tracks, problems, current, close, onTab }: { job: J
         <dl className={ROWS}>
           <dt className={R_NAME}>{x.state === 'later' ? 'Starts' : 'Started'}</dt>
           <dd className={R_VAL}>{x.state === 'later' ? (st.iso ? <>{dayShort(st.iso)}{(() => { const n = daysBetween(TODAY, st.iso!); return n > 1 ? <span className="font-normal text-muted"> · {n} days</span> : n < 0 ? <span className="font-normal text-warn-700"> · {-n} {n === -1 ? 'day' : 'days'} late</span> : <span className="font-normal text-muted"> · {n === 0 ? 'today' : 'tomorrow'}</span> })()}</> : st.label ? noDay(st.label) : <span className="font-normal text-muted">No start date yet</span>) : x.date || noDay(job.dates?.start) || '—'}</dd>
-          {(end || job.dates?.finish) && <><dt className={R_NAME}>{x.state === 'done' ? 'Finished' : 'Ends'}</dt><dd className={cn(R_VAL, x.state === 'now' && end && end < TODAY && 'text-warn-700')}>{end ? dayShort(end) : noDay(job.dates?.finish)}</dd></>}
+          {(end || job.dates?.finish) && <><dt className={R_NAME}>{x.state === 'done' ? 'Completed' : 'Ends'}</dt><dd className={cn(R_VAL, x.state === 'now' && end && end < TODAY && 'text-warn-700')}>{end ? dayShort(end) : noDay(job.dates?.finish)}</dd></>}
           {crew && <><dt className={R_NAME}>Installer</dt><dd className={R_VAL}>{PEOPLE[crew]?.name || PEOPLE[crew]?.short}</dd></>}
         </dl>
       </>

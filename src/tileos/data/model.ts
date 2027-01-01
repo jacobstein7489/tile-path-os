@@ -26,7 +26,7 @@ export const STAGE_LABEL: Record<Stage, string> = {
   request: 'New request', estimating: 'Estimating', proposal: 'Pending approval', followup: 'Pending approval',
   awarded: 'Won', setup: 'Setup', verification: 'Site check', ready: 'Ready to start',
   scheduled: 'Ready to start', installation: 'In progress',
-  punch: 'Touch-ups', closeout: 'Finished', complete: 'Finished',
+  punch: 'Touch-ups', closeout: 'Completed', complete: 'Completed',
 }
 export const phaseOf = (s: Stage): Phase => PHASES.find((p) => p.stages.includes(s))!.key
 
@@ -73,6 +73,8 @@ export const personOf = (k?: string | null): Person | undefined => (k ? (PEOPLE 
 /** "Leo’s crew", or "No installer yet" */
 export const crewWords = (k?: string | null) => { const p = personOf(k); return p ? `${p.short}’s crew` : 'No installer yet' }
 /** who gets the game plan */
+/** who changes a job: its details, who's on it, its dates. (Jan 1, 11:41, Jacob: "you gotta give to Yakov more access") the site manager too */
+export const runsJobs = (r: Role) => ['owner', 'pm', 'office', 'estimator', 'site'].includes(r)
 export const seesUpcoming = (r: Role) => ['owner', 'pm', 'office', 'site', 'materials'].includes(r)
 export const CREWS: PersonKey[] = ['walter', 'leo', 'alex', 'philip', 'caesar', 'giovanni', 'jose']
 
@@ -105,7 +107,7 @@ export const ROLES: RoleDef[] = [
   /* (Dec 22, Jacob: "I want to give someone access, like hire someone to lead. Sales manager. I see we don't have that
      option") leads, estimates and the clients — no projects' money, no pay */
   { key: 'sales', label: 'Sales manager', person: 'office', greetName: 'team', sees: 'Leads, estimates and following up with clients', nav: ['today', 'leads', 'estimates', 'clients', 'designers'] },
-  { key: 'site', label: 'Site manager', person: 'yakov', greetName: 'Yakov', sees: 'Walkthroughs, field issues, daily updates, the daily crew report', nav: ['today', 'projects', 'upcoming', 'tile', 'subs', 'profit'] },
+  { key: 'site', label: 'Site manager', person: 'yakov', greetName: 'Yakov', sees: 'The jobs, the crews, the schedule and the people on them', nav: ['today', 'projects', 'upcoming', 'tile', 'pos', 'clients', 'designers', 'subs', 'suppliers', 'profit'] },
   { key: 'materials', label: 'Materials', person: 'materials', greetName: 'team', sees: 'Tile quantities, deliveries, our POs', nav: ['today', 'projects', 'upcoming', 'tile', 'pos', 'items', 'suppliers'] },
   { key: 'accounting', label: 'Accounting', person: 'accounting', greetName: 'team', sees: 'Billing, purchase orders and installer pay', nav: ['money', 'today', 'pos', 'pay'] },
   { key: 'client', label: 'GC · Client', person: 'gcpp', greetName: 'there', sees: 'No sign-in. A link to their own page: their projects, what needs their OK, their invoices', nav: ['portal'] },
@@ -123,6 +125,16 @@ export function moveLogins(team: Member[]) {
 }
 /** Leads: whoever sees estimates and the money, and a sales manager */
 export const seesLeads = (nav: string[]) => nav.includes('leads') || (nav.includes('money') && nav.includes('estimates'))
+/* (Jan 1, 11:41, Jacob: "you gotta give to Yakov more access. I see he's pretty limited… he can't add an installer") each login's
+   list of pages was kept the first time the app ran: what a login gets since then is added to it, till the admin unticks one
+   (rules.pagesOff: never in the list itself, which an older version of the app would put in its menu) */
+const GIVEN: Partial<Record<Role, string[]>> = { site: ['pos', 'clients', 'designers', 'suppliers'] }
+/** the pages a login has: the ones kept for it and the ones it was given since */
+export function pagesOf(role: Role, kept?: string[], off?: Partial<Record<Role, string[]>>): string[] {
+  const list = kept || ROLES.find((r) => r.key === role)?.nav || []
+  const more = (GIVEN[role] || []).filter((k) => !list.includes(k) && !off?.[role]?.includes(k))
+  return more.length ? [...list, ...more] : list
+}
 /** what each login sees — the admin changes it in Settings; this map follows the store */
 export const ACCESS: Record<Role, string[]> = Object.fromEntries(ROLES.map((r) => [r.key, [...r.nav]])) as Record<Role, string[]>
 export const roleDef = (r: Role) => {
@@ -169,7 +181,7 @@ export function reportsOf(role: Role, picked?: string[], own?: string[]): string
 /** the people who sign in — the admin adds them, names them and picks their login */
 /** another way to reach someone — a cell besides the office line, a billing email — with what it's for */
 export interface Reach { kind: 'phone' | 'email'; value: string; label?: string }
-export interface Member { key: PersonKey; first: string; /** (Dec 22) a custom login: its own name ("Bookkeeper") and the pages it sees — the login type underneath decides what it may change */ title?: string; pages?: string[]; last?: string; email?: string; phone?: string; /** more phones and emails */ more?: Reach[]; role: Role; status: 'active' | 'invited' | 'off'; /** GC · Client logins: whose projects they see */ clientId?: string; /** the real app: the sign-in this person uses */ uid?: string; /** installers: what they do and where they work */ trade?: string; region?: string; /** the day the admin sent them the invite */ invited?: string }
+export interface Member { key: PersonKey; first: string; /** (Jan 1) an installer: when he last opened his own page (lib/list.server) */ opened?: string; /** (Dec 22) a custom login: its own name ("Bookkeeper") and the pages it sees — the login type underneath decides what it may change */ title?: string; pages?: string[]; last?: string; email?: string; phone?: string; /** more phones and emails */ more?: Reach[]; role: Role; status: 'active' | 'invited' | 'off'; /** GC · Client logins: whose projects they see */ clientId?: string; /** the real app: the sign-in this person uses */ uid?: string; /** installers: what they do and where they work */ trade?: string; region?: string; /** the day the admin sent them the invite */ invited?: string }
 export const TEAM0: Member[] = [
   { key: 'ys', first: 'Yaakov', last: 'Stein', role: 'owner', status: 'active' },
   { key: 'yakov', first: 'Yakov', role: 'site', status: 'active' },

@@ -36,7 +36,7 @@ export function InstallerTab({ job }: { job: Job }) {
   const sample = save.mode === 'sample' ? ' · sample amounts' : ''
   const r = ipo && ipo.status !== 'Rejected' ? poRatio(s, ipo) : undefined
   const days = bookings.length ? `${md(bookings[0].start)} – ${md(bookings[bookings.length - 1].end)}` : job.dates?.start ? `${job.dates.start} – ${job.dates.finish}` : ''
-  /* the site manager's version is simple: who, when, the daily updates, the touch-ups — no PO, no money, no booking */
+  /* the site manager's: who, when, the daily updates, the touch-ups. No PO and no money. (Jan 1) He picks the installer and his days too */
   const simple = s.role === 'site'
   return (
     <div className="flex flex-col gap-4">
@@ -54,7 +54,7 @@ export function InstallerTab({ job }: { job: Job }) {
                   {bookings[0]?.workers ? <span className="inline-flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{bookings[0].workers} {bookings[0].workers === 1 ? 'person' : 'people'}</span> : null}
                 </div>
               </div>
-              {!simple && (
+              {(
                 <div className="flex shrink-0 gap-2 max-sm:w-full">
                   <Button size="sm" onClick={() => s.open({ t: 'sub', id: crew })}>His profile</Button>
                   <Button size="sm" icon={<CalendarDays />} onClick={() => s.open({ t: 'assign', jobId: job.id, crew })}>{bookings.length ? 'Change the days' : 'Put him on the calendar'}</Button>
@@ -66,9 +66,9 @@ export function InstallerTab({ job }: { job: Job }) {
               <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-wash-2 text-ink-2"><HardHat className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
                 <div className="text-[1rem] font-semibold text-ink">No installer yet</div>
-                <div className="text-[0.84375rem] text-muted">Pick who installs it. His PO goes out with his rates for every line on the scope.</div>
+                <div className="text-[0.84375rem] text-muted">{simple ? 'Pick who installs it.' : 'Pick who installs it. His PO goes out with his rates for every line on the scope.'}</div>
               </div>
-              {!simple && <Button variant="primary" icon={<HardHat />} onClick={() => s.open({ t: 'book', jobId: job.id })}>Book an installer</Button>}
+              <Button variant="primary" icon={<HardHat />} onClick={() => s.open(simple ? { t: 'installerwin', jobId: job.id } : { t: 'book', jobId: job.id })}>{simple ? 'Pick the installer' : 'Book an installer'}</Button>
             </div>
           )}
         </Section>

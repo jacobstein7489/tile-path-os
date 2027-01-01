@@ -10,7 +10,7 @@ import { Stone } from '@/tileos/components/ui/stone'
 import { addToRounds } from '../rounds'
 import { cn } from '@/tileos/lib/utils'
 import { printNode } from '@/tileos/lib/print'
-import { PEOPLE, fmtMoney, roleDef, type Job, type PersonKey } from '@/tileos/data/model'
+import { PEOPLE, fmtMoney, roleDef, runsJobs, type Job, type PersonKey } from '@/tileos/data/model'
 import { useQbEstimates, qbOfJob, qbCat } from '../qbestlist'
 import { floorsOf, roomPct } from '@/tileos/data/jobs'
 import { IN_FIELD_STAGES } from '../steps'
@@ -129,18 +129,18 @@ function useActs(job: Job) {
   const s = useStore(), role = s.role, me = meOf(role)
   const pricing = ['request', 'estimating', 'proposal', 'followup'].includes(job.stage)
   const unread = unreadOf(s, job.id)
-  const canEdit = ['owner', 'pm', 'office', 'estimator'].includes(role)
+  const canEdit = runsJobs(role)
   return {
     unread, chat: pricing ? undefined : () => s.open({ t: 'chat', jobId: job.id }),
     add: pricing || ['accounting', 'client', 'crew'].includes(role) ? undefined : () => s.open({ t: 'new', jobId: job.id }),
-    more: canEdit || role === 'site' ? (trigger: React.ReactNode) => (
+    more: canEdit ? (trigger: React.ReactNode) => (
       <Menu align="end" width={260} trigger={trigger}>
         {/* (Dec 24, 22:05, Jacob: "why can't we have edit?") one Edit: its details, and where it's up to, in one window */}
         {canEdit && <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'editproject', id: job.id })} data-project-edit>Edit project</MenuItem>}
         {/* (Dec 22, Jacob: "how do I add it to my list to go visit?") a stop on today's route */}
         {['owner', 'pm', 'site'].includes(role) && <MenuItem icon={<MapPinned className="h-4 w-4" />} onSelect={() => addToRounds(me, job.id)} data-project-visit-today>Visit today</MenuItem>}
         {/* (Dec 31) the builder's own page, or this project's (a private customer's) */}
-        {canEdit && !pricing && pageOfJob(s, job) && <MenuItem icon={<Eye className="h-4 w-4" />} onSelect={() => s.open({ t: 'clientpage', ...pageOfJob(s, job)! })} data-project-theirs>What {'client' in pageOfJob(s, job)! ? s.clients[job.clientId]?.name || 'the client' : 'the client'} sees</MenuItem>}
+        {canEdit && seesMoney(role) && !pricing && pageOfJob(s, job) && <MenuItem icon={<Eye className="h-4 w-4" />} onSelect={() => s.open({ t: 'clientpage', ...pageOfJob(s, job)! })} data-project-theirs>What {'client' in pageOfJob(s, job)! ? s.clients[job.clientId]?.name || 'the client' : 'the client'} sees</MenuItem>}
         {/* (Dec 24, Jacob: "I want to duplicate the project") the same client, designer, tile store and scope of work */}
         {canEdit && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => s.open({ t: 'dupproject', id: job.id })} data-project-duplicate>Duplicate</MenuItem>}
         {['owner', 'pm'].includes(role) && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'job', id: job.id })}>Delete</MenuItem></>}
@@ -264,7 +264,7 @@ function Facts({ job, pricing, className, onTab }: { job: Job; pricing?: boolean
   const mine = money && qb.state === 'ok' ? qbOfJob(job, qb.list) : [], yes = mine.filter((e) => qbCat(e) === 'approved'), est = (!pricing ? yes[0] : undefined) || mine[0]
   const sold = money && !est && !pricing ? soldOf(s, job.id).sold : 0
   const crew = (installerOf(s, job) || job.crew) as PersonKey | undefined
-  const over = ['closeout', 'complete'].includes(job.stage), office = ['owner', 'pm', 'office', 'estimator'].includes(role)
+  const over = ['closeout', 'complete'].includes(job.stage), office = runsJobs(role), seesPos = money || roleDef(role).nav.includes('pos')
   const canPick = !['client', 'crew'].includes(role) && !over
   const designer = designerOf(s.designers, job), store = tileStoreOf(s, job.id)
   /* his PO: the ones out, or the one on its way (a draft with something in it) */
@@ -291,9 +291,9 @@ function Facts({ job, pricing, className, onTab }: { job: Job; pricing?: boolean
       {!pricing && row('Installer', crew && PEOPLE[crew]
         ? <WhoCard job={job} kind="crew" trigger={<button type="button" className={VAL} data-project-installer={crew}><span className="on-paper inline-flex shrink-0"><Avatar who={crew} size={20} /></span><FitLine text={PEOPLE[crew].short} /></button>} />
         : val(empty(canPick), canPick ? () => s.open({ t: 'installerwin', jobId: job.id }) : undefined, { 'data-project-installer': 'none' }))}
-      {!pricing && money && row(po.length > 1 ? 'POs' : 'PO', po.length
+      {!pricing && seesPos && row(po.length > 1 ? 'POs' : 'PO', po.length
         ? val(<span className="whitespace-nowrap tnum">{fmtMoney(po.reduce((n, p) => n + ipoTotal(p), 0))}<span className="text-muted"> · {po.length > 1 ? po.length : ipoStatus(po[0]).label}</span></span>, () => s.open({ t: 'ipo', id: po[po.length - 1].id }), { 'data-project-po': po[0].id })
-        : val(empty(office && !over), office && !over ? () => s.open({ t: 'book', jobId: job.id, ...(crew ? { crew } : {}) }) : undefined, { 'data-project-po': 'none' }))}
+        : val(empty(office && money && !over), office && money && !over ? () => s.open({ t: 'book', jobId: job.id, ...(crew ? { crew } : {}) }) : undefined, { 'data-project-po': 'none' }))}
       {!pricing && row('Dates', val(dates ? <span className="whitespace-nowrap">{dates}</span> : empty(office && !over), book && canPick ? () => s.open({ t: 'booking', id: book.id }) : office && !over ? () => s.open({ t: 'editproject', id: job.id }) : undefined, { 'data-project-dates': '' }))}
     </dl>
   )

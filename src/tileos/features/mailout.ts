@@ -395,6 +395,10 @@ export function pageMail(s: Store, o: { name: string; first: string; link: strin
   const what = o.asks === 1 ? `${o.one || 'Something'} needs your OK` : o.asks ? `${o.asks} things need your OK` : 'Your page with Cobblestone'
   return { subject: o.asks ? what : `${o.name} · your page with Cobblestone`, html: briefMail({ first: o.first, say: `${o.asks ? `${what}. ` : ''}Here’s your page: how your projects are going, the videos, and your invoices. It’s always the same link.`, ...(o.asks === 1 && o.sum ? { job: o.one || o.name, total: money(o.sum) } : { job: o.asks ? o.name : 'Your page', total: o.asks ? `${o.asks} to approve` : o.name }), link: o.link, button: 'Open your page', from: sender(s).name, look: lookOf(s.rules), sign: signed(s, sender(s).name) }) }
 }
+/** (Jan 1) an installer's own page, by email */
+export function crewPageMail(s: Store, o: { first: string; say: string; link: string }): { subject: string; html: string } {
+  return { subject: 'Your page with Cobblestone', html: briefMail({ first: o.first, say: o.say, job: 'Your page', total: 'Jobs, POs, bills', link: o.link, button: 'Open your page', from: sender(s).name, look: lookOf(s.rules), sign: signed(s, sender(s).name) }) }
+}
 export async function emailWork(to: string[], m: { subject: string; html: string }): Promise<boolean> {
   const l = clean(to)
   return mailLive() && l.length > 0 && (await go({ to: l, ...m }, useStore.getState())).ok

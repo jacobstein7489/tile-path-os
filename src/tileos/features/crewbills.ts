@@ -187,6 +187,10 @@ export function addBill(crew: PersonKey, picks: { l: Left; much: number }[], ext
 export function billedOn(s: Pick<Store, 'bills'>, p: Pick<IPO, 'id' | 'crew'>): { b: CrewBill; amount: number }[] {
   return s.bills.filter((b) => b.crew === p.crew && b.state !== 'back').map((b) => ({ b, amount: billSum({ lines: b.lines.filter((l) => l.po === p.id) }) })).filter((x) => x.amount > 0).sort((a, b) => b.b.at.localeCompare(a.b.at))
 }
+/** (Jan 1, 12:33, Jacob: "I gotta set them up with their login so they can see all their billing, their POs, their tasks") his own page, sent to him the
+ *  first time. There's no password: the link is his alone */
+export const pageSays = (waits: boolean) => `This is your own page with Cobblestone: your jobs, what’s left to fix, your POs and your bills.${waits ? ' There’s a PO on it waiting for your answer.' : ''} It’s always the same link, so keep it.`
+export const pageWords = (crew: PersonKey, link: string, waits: boolean) => `Hi ${short(crew)}. ${pageSays(waits)}\n${link}`
 /** the words that ask him for it, with his page */
 export const askWords = (crew: PersonKey, link: string) => `Hi ${short(crew)}, what did you finish this week? Check it off on your page and send us your bill.\n${link}`
 export const backWords = (crew: PersonKey, say: string, link: string) => `Hi ${short(crew)}, your bill needs a fix${say.trim() ? `: ${say.trim().replace(/[.\s]+$/, '')}` : ''}. Please fix it here and send it again.\n${link}`

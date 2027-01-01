@@ -117,7 +117,7 @@ export function ProjectsPage() {
             { key: 'hold', label: 'On hold', count: n('hold'), icon: <PauseCircle />, color: 'slate', on: view === 'hold', onClick: pick('hold') },
             { key: 'touchups', label: 'Touch-ups', count: n('touchups'), icon: <Sparkles />, color: 'amber', on: view === 'touchups', onClick: pick('touchups') },
             { key: 'repairs', label: 'Repairs', count: n('repairs'), icon: <Wrench />, color: 'rose', on: view === 'repairs', onClick: pick('repairs') },
-            { key: 'done', label: 'Finished', count: n('done'), icon: <CircleCheckBig />, color: 'teal', on: view === 'done', onClick: pick('done'), gapBefore: true },
+            { key: 'done', label: 'Completed', count: n('done'), icon: <CircleCheckBig />, color: 'teal', on: view === 'done', onClick: pick('done'), gapBefore: true },
           ]}
         />
       }
@@ -164,7 +164,7 @@ const STATUS: Record<ProjType, { cat: TagCat; word: string }> = {
   repairs: { cat: 'repair', word: 'Repair' },
   touchups: { cat: 'revision', word: 'Touch-ups' },
   hold: { cat: 'quiet', word: 'On hold' },
-  done: { cat: 'done', word: 'Finished' },
+  done: { cat: 'done', word: 'Completed' },
 }
 export function ProjTag({ j }: { j: Job }) {
   const t = typeOf(j)

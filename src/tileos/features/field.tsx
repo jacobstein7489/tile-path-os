@@ -190,7 +190,7 @@ export function RoomDiary({ job, room, log }: { job: Job; room: Room; /** (Dec 3
         <ProgBar pct={room.pct} className="mt-2.5 h-2" />
         <div className="mt-4 grid grid-cols-3 gap-4 max-md:grid-cols-1 max-md:gap-3">
           {[
-            { t: 'Finished', list: done, tone: 'text-ink-2' },
+            { t: 'Done', list: done, tone: 'text-ink-2' },
             { t: 'In progress', list: going, tone: 'text-ink-2' },
             { t: 'Not started', list: todo, tone: 'text-muted' },
           ].map((c) => (

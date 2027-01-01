@@ -17,7 +17,7 @@ import { realOwner, siteOf } from './steps'
 import { installerOf } from './upcoming'
 
 export type StatusKey = 'coming' | 'progress' | 'touchups' | 'done' | 'hold'
-export const STATUS_WORD: Record<StatusKey, string> = { coming: 'Getting ready', progress: 'In progress', touchups: 'Touch-ups', done: 'Finished', hold: 'On hold' }
+export const STATUS_WORD: Record<StatusKey, string> = { coming: 'Getting ready', progress: 'In progress', touchups: 'Touch-ups', done: 'Completed', hold: 'On hold' }
 /** why it waits: the reasons the crew list has, and no reason at all. `until` is how it reads in the menu */
 export const HOLDS: { why: string; until: string }[] = [
   { why: 'Waiting for material', until: 'Waiting for material' },
@@ -75,7 +75,7 @@ export function setStatus(jobId: string, to: StatusKey, why?: string) {
     addHist(s, jobId, { who: me, kind: 'schedule', title: to === 'hold' ? `On hold · ${low(j.hold!.reason)}` : was === 'hold' && stageStatus(j) === stageStatus(j0) ? `Back on · ${low(word)}` : word, detail: was === 'hold' ? `Was on hold: ${before}` : `Was ${low(STATUS_WORD[was])}` })
     const hear = Array.from(new Set([realOwner(s, (j.pm || 'ys') as PersonKey), site])).filter((p) => p !== me && !!PEOPLE[p])
     if (hear.length) s.notices.unshift({ id: 'st' + Date.now(), jobId, text: `${PEOPLE[me]?.short || 'The office'}: ${to === 'hold' ? `on hold, ${low(j.hold!.reason)}` : `now ${low(word)}`}`, when: 'Just now', kind: 'field', unread: true, by: me, for: hear, open: { t: 'job', id: jobId } })
-  }, to === 'hold' ? `${name} is on hold` : to === 'done' ? `${name} is finished` : `${name} is ${to === 'coming' ? 'back to getting ready' : to === 'touchups' ? 'at its touch-ups' : 'in progress'}`, { sub: to === 'hold' ? `${why}. It’s off the crew list and the daily updates, and back by itself when the crew list has people there.` : to === 'touchups' || to === 'done' ? 'It’s off the crew list and the daily updates.' : to === 'progress' ? 'It’s on the crew list and the daily updates.' : 'It’s off the crew list and the daily updates.' })
+  }, to === 'hold' ? `${name} is on hold` : to === 'done' ? `${name} is completed` : `${name} is ${to === 'coming' ? 'back to getting ready' : to === 'touchups' ? 'at its touch-ups' : 'in progress'}`, { sub: to === 'hold' ? `${why}. It’s off the crew list and the daily updates, and back by itself when the crew list has people there.` : to === 'touchups' || to === 'done' ? 'It’s off the crew list and the daily updates.' : to === 'progress' ? 'It’s on the crew list and the daily updates.' : 'It’s off the crew list and the daily updates.' })
 }
 
 /** where a job on hold goes back to: where it was up to before */

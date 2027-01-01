@@ -274,7 +274,7 @@ function UserMenuItems({ withPages }: { withPages?: boolean }) {
       {away && <MenuItem icon={<Repeat className="h-4 w-4" />} onSelect={backToMe} hint="Your own login">Back to me</MenuItem>}
       <MenuSep />
       {withPages &&
-        phoneNav(nav, role).more.map((k) => {
+        phoneNav(nav).more.map((k) => {
           const Icon = NAV[k].icon
           return (
             <MenuItem key={k} icon={<Icon className="h-4 w-4" />} onSelect={() => go({ page: menuPage(k, navKeys(nav)) as Page })}>
@@ -312,9 +312,8 @@ export function UpdatePill() {
 /* Phones and tablets: four pages sit in a bar at the bottom; everything else is under More. */
 const PHONE_ORDER = ['today', 'inbox', 'projects', 'estimates', 'upcoming', 'money', 'pos', 'items', 'contacts']
 /** the phone's bar: two on each side of the + — the fifth is More when there's more than four */
-export function phoneNav(navIn: string[], role?: string) {
-  /* the site manager's phone: his day, messages, projects and the schedule — nothing else (no installers list) */
-  const nav = menuKeys(navKeys(navIn).filter((k) => role !== 'site' || !['subs', 'clients', 'designers', 'suppliers', 'directory'].includes(k)))
+export function phoneNav(navIn: string[]) {
+  const nav = menuKeys(navKeys(navIn))
   const order = PHONE_ORDER.filter((k) => nav.includes(k))
   const rest = nav.filter((k) => !order.includes(k))
   const all = [...order, ...rest]
@@ -337,7 +336,7 @@ export function BottomNav() {
   const active = activeNav(route.page)
   const nav0 = useNav()
   const keys0 = navKeys(nav0)
-  const { bar, more } = phoneNav(nav0, role)
+  const { bar, more } = phoneNav(nav0)
   const moreOn = more.includes(active)
   /* (Dec 7) where you are: a soft bubble behind its tab, like an iPhone's — it slides over to the tab you tap */
   const row = React.useRef<HTMLDivElement>(null)

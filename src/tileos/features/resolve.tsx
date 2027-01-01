@@ -7,7 +7,7 @@ import { Modal } from '@/tileos/components/ui/overlay'
 import { Button, OptionCard, Chip, Field, Pill, Avatar, Stepper as NumStepper, TextInput, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Swatch, TileImg } from '@/tileos/components/ui/swatch'
 import { cn } from '@/tileos/lib/utils'
-import { PEOPLE, ROLES, type Role, LOGIN_TYPES, loginOf } from '@/tileos/data/model'
+import { PEOPLE, ROLES, type Role, LOGIN_TYPES, loginOf, pagesOf } from '@/tileos/data/model'
 import { tileOf, hasTile, sfFor } from '@/tileos/data/jobs'
 import { needNow, shortNow } from '@/tileos/data/work'
 import { DRAIN_ANSWERS, resolveDrain, thinsetDecision, settleQty, receiveMat, verifyPunch } from './flows'
@@ -278,7 +278,7 @@ export function VerifyModal({ taskId, level }: { taskId: string; level: number }
 export function RolesModal({ level }: { level: number }) {
   const s = useStore()
   const label = (r: string) => ROLES.find((x) => x.key === r)?.label.split(' · ')[0]
-  const pages = (r: Role) => (s.access[r] || []).map((k) => ({ today: 'Today', estimates: 'Estimates', projects: 'Projects', upcoming: 'Schedule', pos: 'POs', pay: 'Installer pay', money: 'Billing', items: 'Items', clients: 'Clients', designers: 'Designers', subs: 'Installers', suppliers: 'Suppliers' } as Record<string, string>)[k]).filter(Boolean)
+  const pages = (r: Role) => pagesOf(r, s.access[r], s.rules.pagesOff).map((k) => ({ today: 'Today', estimates: 'Estimates', projects: 'Projects', upcoming: 'Schedule', pos: 'POs', pay: 'Installer pay', money: 'Billing', items: 'Items', clients: 'Clients', designers: 'Designers', subs: 'Installers', suppliers: 'Suppliers' } as Record<string, string>)[k]).filter(Boolean)
   const TYPES: Role[] = LOGIN_TYPES
   const count = (r: Role) => s.team.filter((m) => loginOf(m.role) === r && m.status !== 'off').length
   const what: Partial<Record<Role, string>> = { crew: 'An installer’s phone. Only his job: where to work, what not to start, his touch-ups', client: 'A GC or client. Their projects, photos, approvals, invoices, messages' }

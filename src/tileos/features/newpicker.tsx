@@ -3,7 +3,7 @@ import * as React from 'react'
 import { SayItBar } from './capture'
 import {
   FileText, Building2, ListTodo, CalendarPlus, Sparkles, Wrench, ContactRound, PackageCheck,
-  MessageCircleQuestion, ArrowLeftRight, PackageX, Truck, Gavel, Phone, ClipboardList, Wallet, StickyNote, TriangleAlert, PackagePlus, Upload, UserPlus, ChevronLeft, ChevronRight,
+  MessageCircleQuestion, ArrowLeftRight, PackageX, Truck, Gavel, Phone, ClipboardList, Wallet, StickyNote, TriangleAlert, PackagePlus, Upload, UserPlus, ChevronLeft, ChevronRight, HardHat,
 } from 'lucide-react'
 import { useStore, type Modal as M } from '@/tileos/store'
 import { Modal } from '@/tileos/components/ui/overlay'
@@ -28,15 +28,14 @@ export type TileColor = keyof typeof TILE_COLORS
 /** who each option is for — a login sees only what fits its job (the site manager doesn't make POs or take payments;
  *  the books don't log site issues or decisions) */
 const FOR: Record<string, Role[]> = {
-  /* the site manager's + New stays short — only the extras: a problem, what's needed on site, more tile, touch-ups,
-     a delivery, a task, a note, a meeting (a walkthrough with the designer, the GC). The daily update isn't here: it's
-     on his Today every work day by itself. No POs, change orders or new projects */
+  /* (Jan 1, 11:41, Jacob: "you gotta give to Yakov more access… he can't add an installer or whatever") the site manager adds what
+     the office adds: a project, a repair, a customer, an installer. Not a PO, a change order or a payment: those have customers' prices */
   task: ['owner', 'pm', 'office', 'takeoff', 'estimator', 'materials', 'accounting', 'site'],
   meeting: ['owner', 'pm', 'office', 'takeoff', 'estimator', 'materials', 'site'],
   po: ['owner', 'pm', 'office', 'estimator', 'materials'],
   moretile: ['owner', 'pm', 'office', 'estimator', 'materials', 'site'],
   punch: ['owner', 'pm', 'office', 'site'],
-  daily: ['owner', 'pm', 'office'],
+  daily: ['owner', 'pm', 'office', 'site'],
   question: ['owner', 'pm', 'office', 'site', 'estimator'],
   change: ['owner', 'pm', 'office', 'estimator'],
   shortage: ['owner', 'pm', 'office', 'site', 'materials'],
@@ -46,10 +45,11 @@ const FOR: Record<string, Role[]> = {
   problem: ['owner', 'pm', 'office', 'site', 'materials', 'estimator'],
   payment: ['accounting'],
   newreq: ['owner', 'pm', 'office', 'takeoff', 'estimator'],
-  newproject: ['owner', 'pm', 'office'],
+  newproject: ['owner', 'pm', 'office', 'site'],
   bringin: ['owner', 'pm', 'office'],
-  newrepair: ['owner', 'pm', 'office'],
-  newclient: ['owner', 'pm', 'office', 'estimator', 'accounting'],
+  newrepair: ['owner', 'pm', 'office', 'site'],
+  newclient: ['owner', 'pm', 'office', 'estimator', 'accounting', 'site'],
+  newcrew: ['owner', 'pm', 'office', 'site'],
 }
 export const allowedFor = (role: Role, key: string) => (key === 'newlead' ? seesLeads(roleDef(role).nav) : !FOR[key] || FOR[key].includes(role))
 
@@ -109,6 +109,7 @@ const STARTS: (Pick & { c: TileColor })[] = [
   { k: 'bringin', l: 'Bring in projects', h: 'From their estimates', i: Upload, c: 'teal', m: () => ({ t: 'bringin' }) },
   { k: 'newrepair', l: 'New repair', h: 'A small job or a callback', i: Wrench, c: 'orange', m: () => ({ t: 'newrepair' }) },
   { k: 'newclient', l: 'New client', h: 'A GC, a designer, an owner', i: ContactRound, c: 'violet', m: () => ({ t: 'newclient' }) },
+  { k: 'newcrew', l: 'New installer', h: 'Someone who installs for us', i: HardHat, c: 'orange', m: () => ({ t: 'installerform' }) },
   { k: 'newlead', l: 'New lead', h: 'Someone to reach: a builder, a contractor', i: UserPlus, c: 'green', m: () => ({ t: 'leadnew' }) },
 ]
 
