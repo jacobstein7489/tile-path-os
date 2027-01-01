@@ -569,7 +569,8 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
                 tall && 'max-sm:row-span-2 max-sm:justify-center',
                 g.cols >= 4 && !row && '[@media(max-width:24rem)]:px-2',
                 big && 'sm:h-[3.75rem] sm:px-4',
-                row && 'max-sm:items-center max-sm:justify-center max-sm:px-1 max-sm:text-center [@media(max-width:22rem)]:px-0.5',
+                /* (Jan 1) only Today's three are in the middle of their box; on every other page a box reads from the left */
+                inline && 'max-sm:items-center max-sm:justify-center max-sm:px-1 max-sm:text-center [@media(max-width:22rem)]:px-0.5', row && !inline && g.cols >= 4 && 'max-sm:pl-2 max-sm:pr-0.5',
                 inline && 'max-sm:min-h-[2.75rem] max-sm:flex-row max-sm:py-1',
                 b.on
                   ? soft
@@ -593,7 +594,7 @@ export function Bubbles({ items, arrows, wrap, four, row, big }: { items: Bubble
               <span className={cn('min-w-0 flex-1 max-sm:w-full max-sm:flex-none', big && 'sm:flex sm:items-baseline sm:gap-2.5', inline && 'max-sm:flex max-sm:items-baseline max-sm:justify-center max-sm:gap-1.5')} data-bubble-text>
                 {/* a phone (Today's row): the same little color as on a computer — its icon, small, before the number */}
                 {row ? (
-                  <span className="flex items-center max-sm:justify-center max-sm:gap-1">
+                  <span className={cn('flex items-center max-sm:gap-1', inline && 'max-sm:justify-center')}>
                     {/* (a phone: just the number and its name — no colored icons, the top stays calm) */}
                     <span className={cn('display-num block text-[1.125rem] font-bold leading-5 sm:text-[1.375rem] sm:leading-6', big && 'sm:text-[1.75rem] sm:leading-8', b.on ? (soft ? '' : 'text-white') : 'text-ink')} style={b.on && soft ? { color: c.solid } : undefined} data-bubble-count>{b.count}</span>
                   </span>

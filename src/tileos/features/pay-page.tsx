@@ -41,7 +41,7 @@ export function PayPage() {
   return (
     <Page
       title="Installer pay"
-      actions={canPut(s) ? <><Button icon={<Eye />} onClick={() => s.open({ t: 'billpage', crew: rows.find((r) => !r.bill)?.crew })} data-bills-see>What he sees</Button><Button icon={<Plus />} onClick={() => s.open({ t: 'crewbillnew' })} data-billnew-open>Put in a bill</Button></> : undefined}
+      actions={canPut(s) ? <><Button icon={<Eye />} onClick={() => s.open({ t: 'billpage', crew: rows.find((r) => !r.bill)?.crew })} className="max-sm:flex-1" data-bills-see>What he sees</Button><Button icon={<Plus />} onClick={() => s.open({ t: 'crewbillnew' })} className="max-sm:flex-1" data-billnew-open>Put in a bill</Button></> : undefined}
       toolbar={
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
           <WeekPicker weeks={tiles} value={w.key} onChange={setSel} />
