@@ -61,7 +61,6 @@ const ALSO = 'max-sm:grow'
 const NEXT = 'max-sm:grow-[999]'
 /* …and when there are two of them on it, no little pictures: the words are what fits */
 const FOOT = 'max-sm:px-3.5 max-sm:[&_svg]:hidden'
-const DELETE = 'inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg pr-3 text-[0.9375rem] font-semibold text-bad-600 hover:underline'
 /** one line on top of a PO: something to put right, and the button that does it */
 const WARN_ROW = 'mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] bg-warn-50 px-4 py-3 text-[0.9375rem] leading-snug text-ink'
 const QUIET = 'shrink-0 text-[0.9375rem] font-medium text-brand-700 hover:underline'
@@ -448,7 +447,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
         sideFoot={folded && lines.length > 0 ? <PayFoot who={PEOPLE[picked!].short} total={look ? look.after : total} share={share} cents={inCents(shown)} /> : undefined}
         top={<>{!alone1 && tabs && <div className="px-3 pb-2">{tabs}</div>}<CrewPick rows={alone1 || list1} many={way === 'few'} onTap={tap} />{!alone1 && moreCrews}{nobody}</>}
         tag={draft && (way === 'one') && (!picked || picked === draft.crew) ? <span data-book-saved={draft.id}><EstTag cat={ipoStatus(draft).cat} word={ipoStatus(draft).label} /></span> : pays && way === 'one' && !wait ? <span data-book-new><EstTag cat="quiet" word="Not sent yet" /></span> : undefined}
-        line={draft ? [draft.id, picked === draft.crew ? prices : ''].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? 'His pay shows once he’s picked' : pays && way === 'one' && !wait ? prices || undefined : undefined}
+        line={draft ? [draft.id, picked === draft.crew ? prices : ''].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? <span className="lg:hidden">The work</span> : pays && way === 'one' && !wait ? prices || undefined : undefined}
         tools={reading ? undefined : <>
           {pays && rows.length > 0 && !wait && <PreviewButton disabled={!!look} onClick={() => setSending(way === 'few' ? 'ask' : 'see')} />}
           {(on?.length === 1 || listed || (pays && rows.length > 0)) && (
@@ -477,10 +476,7 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
             <Button variant="primary" icon={<Send />} disabled={!lines.length || empty > 0 || lines.some((l) => !l.item.trim()) || !!look} onClick={() => setSending('him')} className={cn(NEXT, FOOT)} data-book-send>{label}</Button>
           </div>
         ) : way === 'answers' ? <div className="flex w-full justify-end"><AskMore ask={ask!} /></div> : (
-          <div className="flex min-h-10 w-full items-center gap-3 text-[0.9375rem] text-muted">
-            {listed && <button type="button" onClick={remove} className={cn(DELETE, 'lg:hidden')} data-book-delete><Trash2 className="h-4 w-4" />Delete</button>}
-            <span className="ml-auto text-right" data-book-hint>Pick an installer to see his price</span>
-          </div>
+          <div className="flex w-full justify-end"><Button variant="primary" icon={<Send />} disabled className={cn(NEXT, FOOT)} data-book-hint>Pick an installer</Button></div>
         )}
       >
         {back && (
