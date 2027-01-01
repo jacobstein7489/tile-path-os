@@ -17,7 +17,7 @@ import { QB_ITEMS, QB_SURFACE_ITEMS } from '@/tileos/data/qbitems'
 import { PRICING_ESTIMATES, approvedEstimates, type Estimate } from '@/tileos/data/estimates'
 import { DESIGNERS0, SUPPLIERS0, type Designer, type SupplierInfo } from '@/tileos/data/directory'
 import {
-  TASKS0, MONEY0, POS0, OURMATS, TILECHECKS, BOOKINGS0, READY0, NOTICES0, PUNCH0, BILLING,
+  TASKS0, MONEY0, POS0, OURMATS, TILECHECKS, BOOKINGS0, READY0, NOTICES0, PUNCH0, BILLING, straightTo,
   type PunchItem, type Task, type MoneyItem, type PO, type OurMat, type TileCheck, type Booking, type ReadyItem, type Notice, type LogLine,
 } from '@/tileos/data/work'
 import { nextRef, nextPO } from '@/tileos/lib/utils'
@@ -749,6 +749,7 @@ export const useStore = create<Store>()(
     },
     open: (m) =>
       set((s) => {
+        if (m.t === 'task') m = straightTo(s.tasks.find((t) => t.id === m.id)) || m
         /* (Dec 7) opened from a list that has its window beside it (a computer's Today, the Inbox): it goes there, in
            place of the one there — nothing over the page */
         if (DOCKS.has(m.t) && dockHost() && fromTheList() && s.modals.every((x) => x.dock)) { s.modals = [{ ...m, dock: true }]; return }

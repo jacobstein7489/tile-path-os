@@ -134,6 +134,12 @@ export interface Task {
   /** who is waiting for the answer — an installer, or one of ours: when it comes, it's written for him */
   forWho?: PersonKey
 }
+/** (Dec 31) a PO or a bill that isn't in QuickBooks yet: everything there is to do about it is in that window, and the line goes by itself once
+ *  it's in. So the line opens the PO, or the bill, and not a to-do about it */
+export const straightTo = (t?: Pick<Task, 'action' | 'state'>): { t: 'ipo' | 'crewbill'; id: string } | undefined => {
+  const m = t && t.state !== 'done' ? /^(ipoqb|crewbill):(.+)$/.exec(t.action?.kind || '') : null
+  return m ? { t: m[1] === 'ipoqb' ? 'ipo' : 'crewbill', id: m[2] } : undefined
+}
 export const REPEAT_LABEL: Record<NonNullable<Task['repeat']>, string> = { daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month' }
 
 const L = (date: string, who: PersonKey, text: string): LogLine => ({ date, who, text })

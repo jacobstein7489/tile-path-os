@@ -7,6 +7,7 @@ import { create } from 'zustand'
 import { useSmall } from '@/tileos/lib/phone'
 import { HereCtx } from '@/tileos/components/ui/overlay'
 import { lineOpen, useStore, type Store } from '@/tileos/store'
+import { straightTo } from '@/tileos/data/work'
 
 export type Win = { t: string; [k: string]: any }
 const useOpen = create<{ key: string }>(() => ({ key: '' }))
@@ -23,7 +24,7 @@ function fits(s: Store, w: Win): boolean {
   if (w.t === 'event') return s.events.some((e) => e.id === w.id)
   if (w.t === 'step') return !!s.jobs[w.jobId] && !FORMS.has(w.k)
   const t = w.t === 'task' ? s.tasks.find((x) => x.id === w.id) : undefined
-  if (!t || t.lead || s.punch.some((p) => p.taskId === t.id)) return false
+  if (!t || t.lead || straightTo(t) || s.punch.some((p) => p.taskId === t.id)) return false
   const [job, k] = (t.step || '').split(':')
   return !k || job === '*' || !s.jobs[job] || !FORMS.has(k)
 }

@@ -17,7 +17,7 @@ import { cn } from '@/tileos/lib/utils'
 import { PRICING_STAGES, PEOPLE, CREWS, fmtMoney, loginOf, crewWords, crewInfo, type Role, type PersonKey, type Job } from '@/tileos/data/model'
 import { Safe } from '@/tileos/components/ui/safe'
 import { TODAY_LABEL } from '@/tileos/data/jobs'
-import { REPEAT_LABEL, type Task, type TaskType } from '@/tileos/data/work'
+import { REPEAT_LABEL, straightTo, type Task, type TaskType } from '@/tileos/data/work'
 import { runTaskAction, setPunchOwner, checkAllPunch } from './flows'
 import { eventWhen } from './agenda'
 import { timeLabel, rangeLabel, parseTime, dayLabel, type CalEvent } from '@/tileos/data/calendar'
@@ -710,6 +710,8 @@ function TaskRow({ t, showOwner, followed, when }: { t: Task; showOwner?: boolea
           : follow ? <Button size="sm" className={TBTN} onClick={() => s.open({ t: 'task', id: t.id, follow: true })} data-row-act={t.coming ? 'came' : 'follow'}>{t.coming ? 'Came in?' : isGcWait(t) ? askLabel(t) : 'Follow up'}</Button>
           : bill ? <Button size="sm" className={TBTN} onClick={() => runBill(bill, t)} data-row-act="bill">{billAct(bill)}</Button>
           : stepTask ? undefined
+          /* (Dec 31) not in QuickBooks yet: done is when it's in there, so its button opens it */
+          : straightTo(t) ? <Button size="sm" className={TBTN} onClick={() => s.open(straightTo(t)!)} data-row-act="open">Open</Button>
           : act && lineAction(t.action!.label) ? <Button size="sm" className={TBTN} onClick={() => runTaskAction(t)} data-row-act="own">{lineAction(t.action!.label)}</Button>
             : isRequest(t) && t.state === 'now' ? (t.owner === me0 || asThem ? <TripButtons t={t} onDone={() => setLeaving(true)} /> : undefined)
             /* a real order (the AI read it so): Order — the PO, for its project; sent, the to-do is done */

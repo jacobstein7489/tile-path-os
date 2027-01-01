@@ -57,11 +57,11 @@ export function PoTop({ name, sub, sum, sumOf, note, under, children }: { name: 
   )
 }
 /* ---------------- the window they're in ---------------- */
-export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot, top, sum, sumOf, note, title, tag, line, tools, toolsWide, always, sideWide, pin, footer, children }: {
+export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot, top, sum, sumOf, note, title, tag, line, tools, toolsWide, dots, always, sideWide, pin, footer, children }: {
   level: number; size: 'xl' | 'est'; onClose: () => void; /** more room on the green (boxes to type in) */ sideWide?: boolean
   /** the job, what's under its name, and what can be tried with its estimate */ name: string; sub?: React.ReactNode; under?: React.ReactNode
   /** on the green: a computer's side, a phone's top */ side?: React.ReactNode; sideFoot?: React.ReactNode; top?: React.ReactNode; sum?: string; /** a phone: whose it is, over the amount ("Philip’s pay", "Infinity") */ sumOf?: React.ReactNode; note?: React.ReactNode
-  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** …on a computer only */ toolsWide?: boolean; /** its name on a phone too. 'line': and its one small button beside it, on the same line */ always?: boolean | 'line'; /** at the foot of what scrolls, always in sight */ pin?: React.ReactNode
+  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** …on a computer only */ toolsWide?: boolean; /** a phone: its ···, at the end of where it stands */ dots?: React.ReactNode; /** its name on a phone too. 'line': and its one small button beside it, on the same line */ always?: boolean | 'line'; /** at the foot of what scrolls, always in sight */ pin?: React.ReactNode
   footer: React.ReactNode; children: React.ReactNode
 }) {
   return (
@@ -78,7 +78,7 @@ export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot
              all of it: one line, level with the ✕ */
           <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5 px-7 pb-2 pt-[1.5rem] max-lg:px-4 max-lg:pb-1 max-lg:pt-3">
             <div className={cn('min-w-0 flex-1 max-lg:basis-full', !tag && 'max-lg:hidden')}>
-              <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1"><span className={cn(WIN_TITLE, 'max-lg:hidden')} data-po-who>{title}</span>{tag}{line && <span className="text-[0.9375rem] leading-snug text-muted lg:hidden">{line}</span>}</div>
+              <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1"><span className={cn(WIN_TITLE, 'max-lg:hidden')} data-po-who>{title}</span>{tag}{line && <span className={cn('text-[0.9375rem] leading-snug text-muted lg:hidden', dots && 'min-w-0 flex-1')}>{line}</span>}{dots && <span className="ml-auto lg:hidden">{dots}</span>}</div>
               {line && <div className="mt-0.5 break-words text-[0.875rem] leading-snug text-muted max-lg:hidden" data-po-line-facts>{line}</div>}
             </div>
             {tools && <span className={cn('flex shrink-0 items-center gap-2 max-lg:w-full', level === 0 && 'lg:mr-[3.25rem]', toolsWide && 'max-lg:hidden')} data-po-tools>{tools}</span>}
