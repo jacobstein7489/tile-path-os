@@ -115,7 +115,7 @@ function BillRow({ b, l, can, open, onOpen }: { b: CrewBill; l: BillLine; can: b
   const facts = [room, much + (l.rate && much ? ` × ${billCash(l.rate)}` : '')].filter(Boolean).join(' · ')
   return (
     <div className={cn('border-t border-line-2 first:border-t-0', open && 'bg-[#f6f9f7]')} data-bill-line={l.id} data-bill-no={l.no ? '1' : undefined}>
-      <div className="flex items-start gap-3 px-4 py-3 max-sm:px-3.5">
+      <div className="flex items-start gap-3 px-4 py-3">
         {can && <button type="button" role="checkbox" aria-checked={!l.no} aria-label={`${l.item}: ${l.no ? 'not approved' : 'approved'}`} onClick={() => { markBill(b.id, l.id, { no: !l.no || undefined }); if (!l.no && !open) onOpen() }}
           className={cn('relative mt-px inline-flex h-[1.4375rem] w-[1.4375rem] shrink-0 items-center justify-center rounded-[0.5rem] border-[1.5px] transition before:absolute before:-inset-2.5', l.no ? 'border-[#c9c1b3] bg-white text-transparent hover:border-forest-500' : 'border-forest-600 bg-forest-600 text-white')} data-bill-tick><Check className="h-3.5 w-3.5" strokeWidth={3.2} /></button>}
         <button type="button" disabled={!can} onClick={onOpen} aria-expanded={can ? open : undefined} className="flex min-w-0 flex-1 items-start gap-4 text-left outline-none disabled:cursor-default" data-bill-open>
@@ -128,7 +128,7 @@ function BillRow({ b, l, can, open, onOpen }: { b: CrewBill; l: BillLine; can: b
         </button>
       </div>
       {can && open && (
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3 pb-4 pl-[3.1875rem] pr-4 max-sm:pl-3.5 max-sm:pr-3.5" data-bill-edit>
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3 pb-4 pl-[3.1875rem] pr-4 max-sm:pl-4" data-bill-edit>
           <label className={cn('block', l.no && 'opacity-50')}>
             <span className="mb-1 block text-[0.8125rem] text-muted">{l.of ? 'How much is done' : 'For how much'}</span>
             <span className="flex items-center gap-2 text-[0.9375rem] text-ink-2">{!l.of && '$'}<TextInput inputMode="decimal" value={n} onFocus={(e) => e.target.select()} onChange={(e) => setN(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} aria-label={l.of ? 'How much is done' : 'For how much'} className="w-[6rem] text-right tnum" data-bill-much />{l.of ? <span className="whitespace-nowrap">of {(l.n || l.of).toLocaleString('en-US')}{l.unit ? ` ${l.unit}` : ''}</span> : <span className="whitespace-nowrap">of {billCash(l.amount)}</span>}</span>
