@@ -57,15 +57,15 @@ export function PoTop({ name, sub, sum, sumOf, note, under, children }: { name: 
   )
 }
 /* ---------------- the window they're in ---------------- */
-export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot, top, sum, sumOf, note, title, tag, line, tools, toolsWide, dots, always, sideWide, pin, footer, children }: {
+export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot, top, sum, sumOf, note, title, pick, tag, line, tools, toolsWide, dots, always, sideWide, pin, pinPhone, footer, children }: {
   level: number; size: 'xl' | 'est'; onClose: () => void; /** more room on the green (boxes to type in) */ sideWide?: boolean
   /** the job, what's under its name, and what can be tried with its estimate */ name: string; sub?: React.ReactNode; under?: React.ReactNode
   /** on the green: a computer's side, a phone's top */ side?: React.ReactNode; sideFoot?: React.ReactNode; top?: React.ReactNode; sum?: string; /** a phone: whose it is, over the amount ("Philip’s pay", "Infinity") */ sumOf?: React.ReactNode; note?: React.ReactNode
-  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** …on a computer only */ toolsWide?: boolean; /** a phone: its ···, at the end of where it stands */ dots?: React.ReactNode; /** its name on a phone too. 'line': and its one small button beside it, on the same line */ always?: boolean | 'line'; /** at the foot of what scrolls, always in sight */ pin?: React.ReactNode
-  footer: React.ReactNode; children: React.ReactNode
+  /** over the work: whose it is, where it stands, the small facts, and what can be shown or done with all of it */ title: string; /** (Jan 1) a computer: his name is tapped to give it to someone else */ pick?: { open: boolean; onClick: () => void }; tag?: React.ReactNode; line?: React.ReactNode; tools?: React.ReactNode; /** …on a computer only */ toolsWide?: boolean; /** a phone: its ···, at the end of where it stands */ dots?: React.ReactNode; /** its name on a phone too. 'line': and its one small button beside it, on the same line */ always?: boolean | 'line'; /** at the foot of what scrolls, always in sight */ pin?: React.ReactNode; /** …on a phone only: a computer has it on the green */ pinPhone?: boolean
+  /** (none: nothing's next) */ footer?: React.ReactNode; children: React.ReactNode
 }) {
   return (
-    <Modal level={level} size={size} tall fit inlineClose barClass="on-green !bg-forest-700" barName={name} onClose={onClose} title={`${title} · ${name}`} asideClass={cn('max-lg:hidden', sideWide ? 'w-[22.5rem]' : size === 'xl' ? 'w-[21rem]' : 'w-[18rem]')}
+    <Modal level={level} size={size} tall fit inlineClose barClass="on-green !bg-forest-700" barName={name} onClose={onClose} title={`${title} · ${name}`} asideClass={cn('max-lg:hidden', sideWide ? 'w-[22.5rem]' : size === 'xl' ? 'w-[19.5rem]' : 'w-[18rem]')}
       aside={<PoSide name={name} sub={sub} under={under} foot={sideFoot}>{side}</PoSide>}
       header={
         <>
@@ -74,14 +74,15 @@ export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot
           {always ? (
             <div className={cn('flex flex-wrap items-center gap-x-5 gap-y-3 px-7 pb-2 pt-3 max-lg:px-4 max-lg:pb-1 max-lg:pt-5', level === 0 && (always === 'line' ? 'lg:pr-[4.75rem] lg:pt-6' : 'lg:pr-[4.75rem] lg:pt-[1.125rem]'))}><span className={cn(WIN_TITLE, 'min-w-0 flex-1', always !== 'line' && 'max-sm:basis-full')} data-po-who>{title}</span>{tools}</div>
           ) : (
-          /* (Dec 30, 18:47, Jacob: "make it a little cleaner, more crispy") his name, the small facts under it, and what can be done with
-             all of it: one line, level with the ✕ */
-          <div className="flex flex-wrap items-start gap-x-4 gap-y-2.5 px-7 pb-2 pt-[1.5rem] max-lg:px-4 max-lg:pb-1 max-lg:pt-3">
-            <div className={cn('min-w-0 flex-1 max-lg:basis-full', !tag && 'max-lg:hidden')}>
-              <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1"><span className={cn(WIN_TITLE, 'max-lg:hidden')} data-po-who>{title}</span>{tag}{line && <span className={cn('text-[0.9375rem] leading-snug text-muted lg:hidden', dots && 'min-w-0 flex-1')}>{line}</span>}{dots && <span className="ml-auto lg:hidden">{dots}</span>}</div>
-              {line && <div className="mt-0.5 break-words text-[0.875rem] leading-snug text-muted max-lg:hidden" data-po-line-facts>{line}</div>}
-            </div>
-            {tools && <span className={cn('flex shrink-0 items-center gap-2 max-lg:w-full', level === 0 && 'lg:mr-[3.25rem]', toolsWide && 'max-lg:hidden')} data-po-tools>{tools}</span>}
+          /* (Dec 30, 18:47, Jacob: "make it a little cleaner, more crispy") his name and where it stands, and what can be done with all of it:
+             one line, level with the ✕. The small facts are under them. (Jan 1) A phone the same: where it stands, and its buttons at the
+             end of that line */
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 px-7 pb-2 pt-[1.5rem] max-lg:gap-x-3 max-lg:gap-y-1.5 max-lg:px-4 max-lg:pb-1 max-lg:pt-3">
+            <div className={cn('flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1', !tag && 'max-lg:hidden')}>{pick
+                ? <button type="button" onClick={pick.onClick} aria-expanded={pick.open} title="Give it to someone else" className={cn(WIN_TITLE, '-mx-1.5 inline-flex items-center gap-1.5 rounded-lg px-1.5 text-left outline-none transition-colors hover:bg-wash-2 focus-visible:ring-2 focus-visible:ring-brand-100 max-lg:hidden')} data-po-who data-book-change>{title}<ChevronDown className={cn('h-5 w-5 shrink-0 text-muted transition-transform', pick.open && 'rotate-180')} aria-hidden /></button>
+                : <span className={cn(WIN_TITLE, 'max-lg:hidden')} data-po-who>{title}</span>}{tag}{dots && <span className="ml-auto lg:hidden">{dots}</span>}</div>
+            {tools && <span className={cn('flex min-w-0 items-center gap-2', !tag && 'max-lg:w-full', level === 0 && 'lg:mr-[3.25rem]', toolsWide && 'max-lg:hidden')} data-po-tools>{tools}</span>}
+            {line && <div className="basis-full break-words text-[0.875rem] leading-snug text-muted max-lg:text-[0.9375rem]" data-po-line-facts>{line}</div>}
           </div>
           )}
         </>
@@ -93,7 +94,8 @@ export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot
       <div className="flex min-h-full flex-col">
         <div className="h-3 shrink-0 max-lg:h-2.5" aria-hidden />
         {children}
-        {pin ? <div className="sticky bottom-0 z-[7] mt-auto bg-[linear-gradient(to_top,var(--color-white)_calc(100%-1rem),transparent)] pb-3 pt-5 max-lg:pb-2.5" data-po-pin>{pin}</div> : <div className="h-6 shrink-0" aria-hidden />}
+        {pin && <div className={cn('sticky bottom-0 z-[7] mt-auto bg-[linear-gradient(to_top,var(--color-white)_calc(100%-1rem),transparent)] pb-3 pt-5 max-lg:pb-2.5', pinPhone && 'lg:hidden')} data-po-pin>{pin}</div>}
+        {(!pin || pinPhone) && <div className={cn('h-6 shrink-0', pin && 'max-lg:hidden')} aria-hidden />}
       </div>
     </Modal>
   )
@@ -154,39 +156,37 @@ const AREA_COLS = (prices: boolean, edit: boolean, est: boolean) => cn('grid ite
 /** how much of the estimate it comes to, with whoever else is on the job (over: more than it should be) */
 export type Share = { pct: number; sold: number; over: boolean; limit: number; /** the others on it: "Leo" */ with?: string; /** with a discount that's only being tried */ tried?: boolean }
 /** (Dec 29, 10:34, Jacob: "you should see the total, estimate PO the whole time, so you can see the ratio as you adjust things…
- *  now you have to scroll down to the bottom to see") his total, the estimate and how much of it that is: at the foot of the
- *  window, in sight the whole time. Its numbers are under their columns */
-export function PoSum({ total, share, est, edit, kept, cents: c2 = total % 1 !== 0 }: { total: number; /** its lines show their cents */ cents?: boolean; share?: Share; /** the estimate's column is showing: what it comes to */ est?: number; edit: boolean; /** what was just done, right over it */ kept?: React.ReactNode }) {
-  const pct = share && <b className={cn('text-[1.0625rem] font-semibold tnum', share.over ? 'text-[#ffb3a0]' : 'text-[#f6f3ec]')}>{share.pct}%</b>
+ *  now you have to scroll down to the bottom to see") his total and how much of the estimate that is, in sight the whole time.
+ *  (Jan 1, 11:48, Jacob: "a little cleaner. Too much going on. On the edit view") said once: a computer has it big on the green (PayFoot), a
+ *  phone, where the green scrolls away, in this bar */
+export function PoSum({ total, share, kept, cents: c2 = total % 1 !== 0 }: { total: number; /** its lines show their cents */ cents?: boolean; share?: Share; /** what was just done, right over it */ kept?: React.ReactNode }) {
   return (
     <>
       {kept}
-      <div className="relative overflow-hidden rounded-[0.875rem] border border-forest-700 bg-forest-700 text-[1.0625rem] font-semibold text-[#f6f3ec] shadow-[0_0.5rem_1.25rem_-0.75rem_rgba(28,48,40,.55)]" data-po-sum>
-        <div className={cn(AREA_COLS(true, edit, !!est), 'min-h-[3.25rem] py-2 max-sm:!flex max-sm:min-h-12 max-sm:justify-between max-sm:gap-x-4')}>
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-4 max-sm:order-2">
-            <span className="max-sm:hidden">Total</span>
-            {share && <span className="text-[0.9375rem] font-normal text-forest-200" data-po-share={share.pct}>{pct}<span className="max-sm:hidden"> of the {est && !share.tried ? 'estimate' : `${fmtMoney(share.sold)} estimate`}{share.tried && ', with the discount'}</span><span className="tnum sm:hidden"> of {fmtMoney(share.sold)}</span>{share.with && `, with ${share.with}`}</span>}
-          </span>
-          <span className={cn('text-right tnum max-sm:text-[1.125rem]', edit && 'sm:pr-2')} data-ipo-total>{fmtMoney(total, { cents: c2 })}</span>
-          {!!est && <span className="text-right text-[0.9375rem] font-normal tnum text-forest-200 max-sm:hidden" data-po-sold-total>{fmtMoney(est)}</span>}
-        </div>
-        {share && (
-          <span className="absolute inset-x-0 bottom-0 block h-1 bg-white/[.12]" aria-hidden>
-            <span className={cn('block h-full transition-[width] duration-300', share.over ? 'bg-[#f0937d]' : 'bg-[#a9dcc0]')} style={{ width: `${Math.min(100, share.pct)}%` }} />
-            <span className="absolute bottom-0 h-full w-[0.1875rem] bg-forest-800" style={{ left: `${share.limit}%` }} />
-          </span>
-        )}
+      <div className="flex min-h-12 items-center justify-between gap-x-4 rounded-[0.875rem] bg-forest-700 px-4 py-2 font-semibold text-[#f6f3ec] lg:hidden" data-po-sum>
+        <span className="text-[1.125rem] tnum" data-ipo-total>{fmtMoney(total, { cents: c2 })}</span>
+        {share && <span className="text-right text-[0.9375rem] font-normal tnum text-forest-200" data-po-share={share.pct}><b className={cn('text-[1.0625rem] font-semibold', share.over ? 'text-[#ffb3a0]' : 'text-[#f6f3ec]')}>{share.pct}%</b> of {fmtMoney(share.sold)}{share.with && `, with ${share.with}`}</span>}
       </div>
+    </>
+  )
+}
+/** his pay, big on the green, and how much of the estimate it is */
+export function PayFoot({ who, total, share, cents: c2 = total % 1 !== 0 }: { who: string; total: number; share?: Share; cents?: boolean }) {
+  return (
+    <>
+      <div className="text-[0.9375rem] text-muted">{who}’s pay</div>
+      <div className="mt-1 font-display text-[2.25rem] font-bold leading-none tracking-[-0.02em] tnum text-ink" data-ipo-pay>{fmtMoney(total, { cents: c2 })}</div>
+      {share && <div className={cn('mt-2.5 text-[0.9375rem] leading-snug', share.over ? 'font-semibold text-bad-600' : 'text-muted')} data-ipo-share={share.pct}>{share.pct}% of the {fmtMoney(share.sold)} estimate{share.tried && ', with the discount'}{share.with && `, with ${share.with}`}</div>}
     </>
   )
 }
 /** (Dec 30, 20:34, Jacob: "marble we pay more, so I do need it to show that detail") words with the stone in them standing out */
 export const Said = ({ t }: { t: string }) => <>{pieces(t).map((x, i) => (x.stone ? <b key={i} className="font-semibold text-warn-700" data-stone>{x.t}</b> : x.t))}</>
-export function PoAreas({ lines, changes = [], onChange, prices = true, beside, hot, locked, none, folded, onBulk, find, was, whole }: {
+export function PoAreas({ lines, changes = [], onChange, prices = true, beside, each, hot, locked, none, folded, onBulk, find, was, whole }: {
   /** all of each line's memo, not only what matters in it */ whole?: boolean
   /** (being made) what a line was before it was changed: small, under its name */ was?: (l: L) => string
   lines: L[]; changes?: IPO['changes']; onChange?: (ls: IPOLine[], did?: Typed) => void; prices?: boolean
-  beside?: Beside
+  /** the customer's price, by area. each: on every line too, and what's on the estimate and not on this PO */ beside?: Beside; each?: boolean
   /** the lines a change touches */ hot?: number[]
   /** a change is being looked at: these are the numbers as they'd be, not to type in */ locked?: boolean
   /** said when there's nothing on it */ none?: string
@@ -248,11 +248,10 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
     <div data-po-table data-beside={est ? '1' : '0'} ref={box}>
       {lines.length > 0 && (
         <div className={cn(G, 'sticky top-0 z-[6] min-h-9 border-x border-transparent bg-white text-[0.8125rem] font-medium text-muted max-sm:static max-sm:flex max-sm:justify-between')}>
-          {named ? <button type="button" onClick={() => setShut(allShut ? {} : Object.fromEntries(areas.map((a) => [a.key, true])))} className="-ml-1 justify-self-start whitespace-nowrap rounded-md px-1 py-1 text-left font-medium text-muted transition hover:text-ink" data-po-fold={allShut ? 'open' : 'shut'}>{areas.length} {areas.length === 1 ? 'area' : 'areas'}{areas.length > 1 && <span className="ml-2.5 font-semibold text-brand-700">{allShut ? 'Open all' : 'Close all'}</span>}</button> : <span>Work</span>}
+          {named && areas.length > 1 ? <button type="button" onClick={() => setShut(allShut ? {} : Object.fromEntries(areas.map((a) => [a.key, true])))} className="-ml-1 justify-self-start whitespace-nowrap rounded-md px-1 py-1 text-left font-medium text-muted transition hover:text-ink" data-po-fold={allShut ? 'open' : 'shut'}>{allShut ? 'Open all' : 'Close all'}</button> : <span className="max-sm:hidden">Work</span>}
           <span className={HEAD}>Qty</span>
           {prices && <><span className={HEAD}>Rate</span><span className={HEAD}>Pay</span>{est && <span className="text-right max-sm:hidden">Estimate</span>}</>}
           {edit && <span className="max-sm:hidden" />}
-          {edit && prices && !locked && !allShut && <span className="font-normal sm:hidden">Tap a number to change it</span>}
         </div>
       )}
       {floors.map((f, at0) => (
@@ -275,7 +274,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
             <section key={a.key} className={cn(at1 > 0 && 'border-t border-line')} data-po-area={a.room || 'work'}>
               {/* (what's for the whole job: its heading says it, no band under it) */}
               {named && !(f.floor === WHOLE && f.areas.length === 1) && (
-                <div className={cn(AREA, 'min-h-10 bg-[#ebf2ed] py-1.5')} data-po-room>
+                <div className={cn(AREA, 'group/band min-h-10 bg-[#ebf2ed] py-1.5')} data-po-room>
                   <button type="button" onClick={() => setShut((m) => ({ ...m, [a.key]: !m[a.key] }))} aria-expanded={!closed} className="-ml-1 flex min-w-0 items-center gap-1.5 rounded-md pl-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-forest-300">
                     <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-forest-500 transition-transform', closed && '-rotate-90')} strokeWidth={2.6} aria-hidden />
                     <span className="min-w-0 break-words leading-snug"><span className="text-[0.9375rem] font-semibold text-forest-800" data-po-room-name>{n.name}</span>{more && <span className="ml-2 text-[0.8125rem] text-forest-500 max-sm:ml-0 max-sm:block" data-po-room-more><Said t={more} /></span>}</span>
@@ -283,7 +282,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                   {prices && <span className={cn('whitespace-nowrap text-right text-[0.9375rem] font-semibold tnum text-forest-800', edit && 'pr-2')} data-po-area-sum>{pay(a.sum)}{est && !!soldIn(a) && <span className="block text-[0.8125rem] font-normal text-forest-500 sm:hidden">of {fmtMoney(soldIn(a))}</span>}</span>}
                   {est && <span className="text-right text-[0.9375rem] tnum text-forest-500 max-sm:hidden" data-po-area-sold>{money(soldIn(a))}</span>}
                   {edit && (locked ? <span /> : (
-                    <Menu align="end" width={230} trigger={<button type="button" aria-label={`More for ${n.name}`} className="-mr-1.5 inline-flex h-8 w-8 items-center justify-center justify-self-end rounded-md text-forest-500 transition hover:bg-white/70 hover:text-forest-800" data-po-area-more><MoreHorizontal className="h-4 w-4" /></button>}>
+                    <Menu align="end" width={230} trigger={<button type="button" aria-label={`More for ${n.name}`} className="-mr-1.5 inline-flex h-8 w-8 items-center justify-center justify-self-end rounded-md text-forest-500 outline-none transition hover:bg-white/70 hover:text-forest-800 focus-visible:ring-2 focus-visible:ring-forest-300 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:group-hover/band:opacity-100 [@media(hover:hover)]:data-[state=open]:opacity-100" data-po-area-more><MoreHorizontal className="h-4 w-4" /></button>}>
                       <MenuItem icon={<Plus className="h-4 w-4" />} onSelect={() => addIn(a)} data-po-area-add>Add a line here</MenuItem>
                       {onBulk && prices && a.room && <MenuItem icon={<SlidersHorizontal className="h-4 w-4" />} onSelect={() => onBulk(a.lines[0].l.room || '')} data-po-area-bulk>Change this whole area</MenuItem>}
                       <MenuSep />
@@ -293,7 +292,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
                 </div>
               )}
               {!closed && a.lines.map(({ l, i }, at) => {
-                const s1 = est?.of(l, i), m1 = edit && say(l, a, 'max-sm:-mt-0.5 max-sm:block max-sm:pb-1')
+                const s1 = each ? est?.of(l, i) : undefined, m1 = edit && say(l, a, 'max-sm:-mt-0.5 max-sm:block max-sm:pb-1')
                 return edit ? (
                   <div key={l.k || `${i}|${lines.length}`} className={cn(G, PHONE, 'group/line min-h-10 py-[0.1875rem] transition-colors max-sm:py-1.5', at > 0 && 'border-t border-line-2', lit.has(i) && 'bg-[#f1f7f3]')} data-po-line={l.itemId || i} data-po-hot={lit.has(i) ? '' : undefined}>
                     <span className={cn('min-w-0 sm:flex sm:flex-wrap sm:items-center sm:gap-x-2.5', prices && 'max-sm:[grid-area:1/1/2/4]')}>
@@ -348,7 +347,7 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
       <div className="flex flex-wrap items-center">
         {edit && !locked && <button type="button" onClick={() => addIn()} className="mt-1 inline-flex h-10 items-center gap-2 rounded-lg px-4 text-left text-[0.9375rem] font-semibold text-brand-700 transition-colors hover:bg-wash max-sm:px-3" data-po-add><Plus className="h-4 w-4" />Add a line</button>}
       </div>
-      {est && lines.length > 0 && ([[Math.abs(rest) >= 1, 'On the estimate, not on this PO', rest, 'data-po-rest'], [!!est.cut, 'The discount you’re trying', -(est.cut || 0), 'data-po-cut']] as [boolean, string, number, string][]).map(([on, words, n, mark]) => on && (
+      {est && lines.length > 0 && ([[!!each && Math.abs(rest) >= 1, 'On the estimate, not on this PO', rest, 'data-po-rest'], [!!est.cut, 'The discount you’re trying', -(est.cut || 0), 'data-po-cut']] as [boolean, string, number, string][]).map(([on, words, n, mark]) => on && (
         <div key={mark} className={cn(AREA, 'min-h-9 border-x border-transparent text-[0.9375rem] text-muted max-sm:hidden')} {...{ [mark]: '' }}>
           <span>{words}</span><span /><span className="text-right tnum">{n < 0 ? `-${fmtMoney(-n)}` : fmtMoney(n)}</span>{edit && <span />}
         </div>

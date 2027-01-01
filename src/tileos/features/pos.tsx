@@ -49,7 +49,7 @@ const bucketOfPO = (r: { kind: 'material'; po: PO } | { kind: 'installer'; po: I
   return r.po.step >= 3 ? 'done' : r.po.step === 1 ? 'waiting' : r.po.step === 2 ? 'coming' : 'draft'
 }
 /** the PO list's columns: the same order as Estimates (what, who, number, date, where it stands, how much) */
-const PO_ROW = 'md:grid md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_7rem_6rem_8.25rem_7rem] md:items-center md:gap-x-5'
+const PO_ROW = 'md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.6fr)_5.25rem_4.25rem_8.25rem_5.5rem] md:items-center md:gap-x-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,2fr)_6.5rem_5rem_8.25rem_6.5rem]'
 
 export function POsPage() {
   const s = useStore()
@@ -104,7 +104,7 @@ export function POsPage() {
     if (r.kind !== 'installer') return r.po.what
     const of = r.po.ests?.length === 1 ? jobEsts(s, r.po.jobId) : []
     const e = of.length > 1 ? of.find((x) => x.id === r.po.ests![0]) : undefined
-    return e?.doc ? `Estimate #${e.doc}` : 'Installation'
+    return e?.doc ? `Estimate #${e.doc}` : ''
   }
   return (
     <Page
@@ -144,7 +144,6 @@ export function POsPage() {
       <div data-po-list>
         <div className={cn(HEAD_ROW, 'px-5', PO_ROW, STICKY_HEAD, 'max-md:hidden')} data-list-head>
           <span>{tab === 'calc' ? 'Job' : <SortHead {...th('project')}>Job</SortHead>}</span>
-          <span>{tab === 'calc' ? 'For' : <SortHead {...th('what')}>For</SortHead>}</span>
           <span>{tab === 'calc' ? 'To' : <SortHead {...th('vendor')}>To</SortHead>}</span>
           <span>{tab === 'calc' ? 'No.' : <SortHead {...th('po')}>No.</SortHead>}</span>
           <span>{tab === 'calc' ? 'Date' : <SortHead {...th('date', 'date')}>Date</SortHead>}</span>
@@ -158,7 +157,7 @@ export function POsPage() {
             const x = askStand(start.ask), low = askLow(start.ask), out = start.ask.list.length - start.ask.list.filter((o) => o.answer).length
             return <POLineRow key={start.key} mark={{ 'data-po-ask': start.key }} onClick={start.go} job={start.name} what={out ? `${out} still to answer` : 'All answered'} to={start.ask.list.map((o) => PEOPLE[o.crew].short).join(', ')} date={start.date} cat={x.cat} word={x.label} money={low ? fmtMoney(low) : ''} />
           }
-          if (start) return <POLineRow key={start.key} mark={{ 'data-po-start': start.key }} onClick={start.go} job={start.name} what={start.what || 'Installation'} to="Pick the installer" date={start.date} cat="quiet" word="Draft" />
+          if (start) return <POLineRow key={start.key} mark={{ 'data-po-start': start.key }} onClick={start.go} job={start.name}  what={start.what || ''} to="Pick the installer" date={start.date} cat="quiet" word="Draft" />
           const x = st(r!)
           return (
             <POLineRow
@@ -178,20 +177,20 @@ export function POsPage() {
 
 /** who we buy these from */
 const vendorsOf = (s: Store, ids: string[]) => Array.from(new Set(ids.map((id) => s.items.find((i) => i.id === id)?.vendor || 'Infinity'))).join(', ')
-/** one line of the PO list: the same columns whatever it is */
+/** one line of the PO list: the same columns whatever it is. (Jan 1, 11:48, Jacob: "a little cleaner. Too much going on") Who it's to, and what
+ *  it's for small after him, only when that says something (which estimate, what's ordered). A phone: two lines each, the job and who */
 function POLineRow({ mark, onClick, job, what, to, no, date, cat, word, money }: { mark: Record<string, string>; onClick: () => void; job: string; what: string; to: string; no?: string; date?: string; cat: TagCat; word: string; money?: string }) {
   return (
     <button type="button" onClick={onClick} className={cn(ROW_H, 'block w-full border-t border-line-2 px-5 py-2 text-left transition-colors row-hover first:border-t-0 focus-visible:outline-none max-md:px-4 max-md:py-3', PO_ROW)} {...mark}>
       <span className="min-w-0 break-words text-[0.9375rem] font-medium leading-5 text-ink max-md:hidden">{job}</span>
-      <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-md:hidden">{what}</span>
-      <span className="min-w-0 break-words text-[0.875rem] leading-5 text-ink-2 max-md:hidden">{to}</span>
+      <span className="min-w-0 break-words text-[0.9375rem] leading-5 text-ink-2 max-md:hidden" data-po-to>{to}{what && <span className="ml-2.5 text-[0.875rem] text-muted">{what}</span>}</span>
       <span className="whitespace-nowrap text-[0.875rem] tnum text-muted max-md:hidden">{no || '–'}</span>
       <span className="whitespace-nowrap text-[0.875rem] text-muted max-md:hidden">{date || '–'}</span>
       <span className="max-md:hidden" data-po-status-tag><EstTag cat={cat} word={word} /></span>
       <span className="text-right text-[0.9375rem] font-medium tnum text-ink max-md:hidden">{money || '–'}</span>
       <span className="hidden max-md:block">
         <span className="flex items-start gap-2.5"><span className="min-w-0 flex-1 break-words text-[0.9375rem] font-medium leading-[1.375rem] text-ink">{job}</span>{money && <span className="shrink-0 text-[0.9375rem] font-medium leading-[1.375rem] tnum text-ink">{money}</span>}</span>
-        <span className="mt-1 flex items-center gap-2 text-[0.8125rem] leading-[1.125rem]"><span className="min-w-0 flex-1 break-words text-muted">{[/^Estimate #/.test(what) ? what : '', to, no, date].filter(Boolean).join(' · ')}</span><EstTag cat={cat} word={word} /></span>
+        <span className="mt-1 flex items-center gap-2 text-[0.8125rem] leading-[1.125rem]"><span className="min-w-0 flex-1 break-words text-muted">{[to, no && /^Estimate #/.test(what) ? what : date].filter(Boolean).join(' · ')}</span><EstTag cat={cat} word={word} /></span>
       </span>
     </button>
   )

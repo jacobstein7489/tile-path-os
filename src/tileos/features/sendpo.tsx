@@ -2,13 +2,16 @@
  * PO goes out. (Dec 29, 10:16, Jacob: "What's going to happen when you press send? … You should have like preview. You should
  * see what it's going to look like before you send it") On the green: who gets it first and how it reaches him, his number and
  * his email put in once and kept. Beside it: what he gets, for real: the page his link opens, the WhatsApp message, the
- * email. Nothing goes out before its Send */
+ * email. Nothing goes out before its Send.
+ * (Jan 1, 11:48, Jacob: "a little cleaner. Too much going on… on the preview") Only to look: his page on his phone, and nothing around it. To
+ * send: only the one it was pressed for (the other has his own button) */
 import * as React from 'react'
 import { Check, Send, SquareArrowOutUpRight } from 'lucide-react'
 import { cn } from '@/tileos/lib/utils'
 import { useSmall } from '@/tileos/lib/phone'
 import { useStore, meOf, type Store } from '@/tileos/store'
-import { Avatar, Button, SegmentTabs, TextInput } from '@/tileos/components/ui/core'
+import { Avatar, Button, SegmentTabs, TextInput, WIN_TITLE } from '@/tileos/components/ui/core'
+import { Modal } from '@/tileos/components/ui/overlay'
 import { SearchSelect } from '@/tileos/components/ui/select'
 import { fmtMoney, PEOPLE, type Job, type PersonKey } from '@/tileos/data/model'
 import type { IPO, IPOLine } from '@/tileos/data/field'
@@ -46,18 +49,19 @@ const linkOf = (id: string, kind: OurPage['kind'] = 'po') => `https://cobbleston
 
 /* ================= his PO: to whoever approves it first, or right to him ================= */
 /** (Dec 30, 12:09, Jacob: "it shows preview of David. I want to see the preview, what it looks like on the actual installer") only to look:
- *  whose, the installer's first, and what each of them can do with it */
-function WhoSees({ to, he, then, david, onPick }: { /** what happens once he approves it */ then: string; to: 'check' | 'him'; he: string; /** whoever approves it first, if someone does */ david?: string; onPick: (k: 'check' | 'him') => void }) {
+ *  the installer's first. Someone approves it before him: his is the other one */
+function LookWin({ level, title, who, tools, onClose, children }: { level: number; title: string; /** two of them see it: whose this is */ who?: { at: 'check' | 'him'; he: string; david: string; onPick: (k: 'check' | 'him') => void }; tools: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div role="radiogroup" aria-label="Who sees it" className="flex flex-col gap-1.5" data-see-po={to}>
-      {([['him', he, 'He can only accept it, or say why not.'], ...(david ? [['check', david, `He can change it and approve it. Then ${then}.`]] : [])] as ['check' | 'him', string, string][]).map(([k, name, words]) => (
-        <button key={k} type="button" role="radio" aria-checked={k === to} onClick={() => onPick(k)} data-see-who={k}
-          className={cn('flex w-full items-start gap-3 rounded-[0.875rem] px-3.5 py-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60', k === to ? 'on-paper bg-[#f7f4ed] shadow-[0_0.375rem_1.25rem_-0.5rem_rgba(0,0,0,.35)]' : 'hover:bg-white/[.07]')}>
-          {david && <Mark on={k === to} />}
-          <span className="min-w-0 flex-1"><span className="block text-[1rem] font-semibold leading-[1.375rem] text-ink">{name}</span><span className="mt-0.5 block text-[0.875rem] leading-snug text-muted">{words}</span></span>
-        </button>
-      ))}
-    </div>
+    <Modal level={level} size="md" tall fit onClose={onClose} title={title} bodyClass="flex flex-col px-6 pb-6 pt-1 max-sm:px-4"
+      header={
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-6 pb-3 pt-2.5 max-sm:px-4" data-look-head>
+          {who ? <span className="min-w-0 flex-1 max-sm:basis-full" data-see-po={who.at}><SegmentTabs value={who.at} onChange={(k) => who.onPick(k as 'check' | 'him')} items={[{ key: 'him', label: who.he }, { key: 'check', label: who.david }]} className="max-sm:!flex max-sm:[&>button]:flex-1" /></span>
+            : <h2 className={cn(WIN_TITLE, 'min-w-0 flex-1 max-sm:basis-full')} data-po-who>{title}</h2>}
+          {tools}
+        </div>
+      }>
+      {children}
+    </Modal>
   )
 }
 export function SendPo({ level, jobId, crew, lines, ests, id: known, rev, change, give, start, look, bare = 0, onSend, onClose }: {
@@ -110,19 +114,16 @@ export function SendPo({ level, jobId, crew, lines, ests, id: known, rev, change
   const goes = first ? checkGoes(s, { id, jobId, crew, lines, who: c.name }, linkOf(id, 'check')) : poGoes(s, { id, jobId, crew, rev, lines, changes: [] }, linkOf(id))
   const html = usePage(JSON.stringify([to, c.name, lines]), (m) => (first ? m.renderCheck({ ...where(job), id, name: c.name, to: he, from, lines, ...checkFacts(s, { jobId, lines, ests, id: known }), change, hand: sendsOn(s, crew) }) : m.renderPO({ ...where(job), id, name: he, rev: rev || 1, lines: m.hisLines(lines), total })))
   const [seen, setSeen] = React.useState<Seen>('page')
-  const both = look ? <WhoSees to={to} he={PEOPLE[crew].name} then={thenWords(s, crew)} david={david ? c.name : undefined} onPick={flip} /> : (
-    <div role="radiogroup" aria-label="Who gets it" className="flex flex-col gap-1.5" data-send-po={to}>
-      {([...(david ? ['check' as const] : []), 'him' as const]).map((k) => {
+  const both = look ? null : (
+    <div className="flex flex-col gap-1.5" data-send-po={to}>
+      {[to].map((k) => {
         const mine = k === to, words = k === 'check' ? <>He can change it and approve it. Then {thenWords(s, crew)}.</> : <>He accepts it, or says why not.</>
         return (
           <div key={k} className={cn('overflow-hidden rounded-[0.875rem] transition-colors', mine ? 'on-paper bg-[#f7f4ed] shadow-[0_0.375rem_1.25rem_-0.5rem_rgba(0,0,0,.35)]' : 'hover:bg-white/[.07]')} data-send-to={k}>
-            <button type="button" role="radio" aria-checked={mine} onClick={() => flip(k)} className="flex w-full items-start gap-3 rounded-[0.875rem] px-3.5 py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-white/60">
-              {david && <Mark on={mine} />}
-              <span className="min-w-0 flex-1">
-                <span className="block text-[1rem] font-semibold leading-[1.375rem] text-ink">{k === 'check' ? `${c.name} first` : david ? `Right to ${he}` : he}</span>
-                <span className="mt-0.5 block text-[0.875rem] leading-snug text-muted">{words}</span>
-              </span>
-            </button>
+            <div className="px-3.5 py-3">
+              <span className="block text-[1rem] font-semibold leading-[1.375rem] text-ink">{k === 'check' ? c.name : he}</span>
+              <span className="mt-0.5 block text-[0.875rem] leading-snug text-muted">{words}</span>
+            </div>
             {mine && (
               <div className="px-3.5 pb-1.5">
                 <WayRow key={`wa|${who}`} way="wa" label="WhatsApp" who={who} value={at.wa} typed={typed.wa} on={on.wa} onTurn={() => turn('wa')} onType={(v) => setTyped((m) => ({ ...m, wa: v }))} />
@@ -144,17 +145,19 @@ export function SendPo({ level, jobId, crew, lines, ests, id: known, rev, change
     </div>
   )
   const name = first ? c.name : he
+  const gets = <Gets seen={seen} name={name} html={html} goes={goes} phone={good.wa ? say.wa : at.wa} full={first ? c.name : PEOPLE[crew].name} project={job?.name || 'a job'} />
+  if (look) return <LookWin level={level} title={`What ${name} sees`} who={david ? { at: to, he, david: c.name, onPick: flip } : undefined} tools={<Tabs value={seen} onChange={setSeen} on={on} page="Page" />} onClose={onClose}>{gets}</LookWin>
   return (
     <PoShell level={level} size="est" sideWide onClose={onClose} name={job?.name || 'A job'} sub={<span data-sendpo-total>{he}, {cash(lines)}</span>}
-      side={both} top={both} title={`What ${name} ${look ? 'sees' : 'gets'}`} tools={<Tabs value={seen} onChange={setSeen} on={on} />} always
-      footer={look ? <div className="flex w-full justify-end"><Button onClick={onClose} className="max-sm:w-full" data-see-close>Close</Button></div> :
+      side={both} top={both} title={`What ${name} gets`} tools={<Tabs value={seen} onChange={setSeen} on={on} />} always
+      footer={
         <div className="flex w-full items-center justify-end gap-2.5 max-sm:flex-wrap">
           {!first && bare > 0 && <span className="mr-auto min-w-0 text-[0.9375rem] font-medium text-warn-700 max-sm:w-full" data-sendpo-bare>{bare} {bare === 1 ? 'line has' : 'lines have'} no price yet</span>}
           <Button onClick={onClose} className="max-sm:flex-1">Cancel</Button>
           <SendButton icon={<Send />} disabled={!ready} msg={msg} go={send} className="max-sm:flex-1" data-sendpo-go>{give && !first ? `Give it to ${he}` : `Send to ${name}`}</SendButton>
         </div>
       }>
-      <Gets seen={seen} name={name} html={html} goes={goes} phone={good.wa ? say.wa : at.wa} full={first ? c.name : PEOPLE[crew].name} project={job?.name || 'a job'} />
+      {gets}
     </PoShell>
   )
 }
@@ -201,7 +204,7 @@ export function SeePo({ level, p, as, onClose }: { level: number; p: IPO; as?: '
   const said = p.status === 'Accepted' || p.status === 'Rejected' ? { ok: p.status === 'Accepted', day: p.date, ...(p.reason ? { reason: p.reason } : {}) } : undefined
   const html = usePage(JSON.stringify([lines, p.status, p.rev, name, c?.ok]), (m) => (c ? m.renderCheck({ ...where(job), id: p.id, name, to: he, from: c.from || 'the office', lines, sold: c.sold, est: c.est, limit: c.limit, also: c.also, change: !!c.lines, hand: sendsOn(s, p.crew), ...(c.ok === undefined ? { gone: p.status !== 'Draft' && !c.lines } : { said: { ok: c.ok, ...(c.said ? { day: md(dayHere(c.said)) } : {}), note: c.note, changed: c.changed, before: c.before, out: !c.ok && p.status !== 'Draft' && !c.lines } }) })
     : m.renderPO({ ...where(job), id: p.id, name: he, rev: p.rev || 1, lines: m.hisLines(m.withChanges(p)), total: all, ...(said ? { answer: said } : {}) })))
-  return <Sees level={level} onClose={onClose} job={job} sub={`${p.id}, ${fmtMoney(all)}`} side={p.check && !as ? <WhoSees to={side} he={PEOPLE[p.crew].name} then={thenWords(s, p.crew)} david={p.check.who} onPick={setSide} /> : undefined} name={name} html={html} sent={poLine(s, p.id, c ? 'check' : 'po')}
+  return <Sees level={level} onClose={onClose} job={job} who={p.check && !as ? { at: side, he, david: p.check.who, onPick: setSide } : undefined} name={name} html={html} sent={poLine(s, p.id, c ? 'check' : 'po')}
     goes={c ? checkGoes(s, { id: p.id, jobId: p.jobId, crew: p.crew, lines, who: name }, linkOf(p.id, 'check')) : poGoes(s, p, linkOf(p.id))} phone={(c ? checkerOf(s).phone : phoneOf(s, p.crew)) || ''} full={c ? name : PEOPLE[p.crew].name} />
 }
 /** "can you do this job?", to one of the ones asked */
@@ -209,15 +212,14 @@ function SeeAsk({ level, id, crew, line, onClose }: { level: number; id: string;
   const s = useStore(), a = s.asks.find((x) => x.id === id), me = a?.list.find((x) => x.crew === crew) || a?.list[0], job = a ? s.jobs[a.jobId] : undefined
   const html = usePage(JSON.stringify([id, me]), (m) => (a && me ? m.renderAsk({ ...where(job), name: PEOPLE[me.crew].short, lines: me.lines, answer: me.answer ? { say: me.answer.say, day: md(dayHere(me.answer.at)), total: (me.answer.lines || []).reduce((n, l) => n + l.amount, 0), reason: me.answer.reason } : undefined, over: a.given ? (a.given === me.crew ? 'his' : 'taken') : undefined }) : ''))
   if (!a || !me) return null
-  return <Sees level={level} onClose={onClose} job={job} sub={`${PEOPLE[me.crew].short}, ${cash(me.lines)}`} name={PEOPLE[me.crew].short} html={html} sent={s.notices.find((n) => n.id === line)} goes={askGoes(s, { jobId: a.jobId, crew: me.crew, lines: me.lines }, linkOf(id, 'ask'))} phone={phoneOf(s, me.crew) || ''} full={PEOPLE[me.crew].name} />
+  return <Sees level={level} onClose={onClose} job={job} name={PEOPLE[me.crew].short} html={html} sent={s.notices.find((n) => n.id === line)} goes={askGoes(s, { jobId: a.jobId, crew: me.crew, lines: me.lines }, linkOf(id, 'ask'))} phone={phoneOf(s, me.crew) || ''} full={PEOPLE[me.crew].name} />
 }
-function Sees({ level, onClose, job, sub, side, name, html, goes, phone, full, sent }: { level: number; onClose: () => void; job?: Job; sub: string; /** whose: when it has been with two of them */ side?: React.ReactNode; name: string; html: string; goes: Goes; phone: string; full: string; sent?: Notice }) {
+function Sees({ level, onClose, job, who, name, html, goes, phone, full, sent }: { level: number; onClose: () => void; job?: Job; /** it has been with two of them: whose */ who?: React.ComponentProps<typeof LookWin>['who']; name: string; html: string; goes: Goes; phone: string; full: string; sent?: Notice }) {
   const [seen, setSeen] = React.useState<Seen>('page')
   return (
-    <PoShell level={level} size="est" sideWide={!!side} side={side} top={side} onClose={onClose} name={job?.name || 'A job'} sub={sub} title={`What ${name} sees`} tools={<Tabs value={seen} onChange={setSeen} on={{ wa: true, mail: true }} />} always
-      footer={<div className="flex w-full justify-end"><Button onClick={onClose} className="max-sm:w-full">Close</Button></div>}>
+    <LookWin level={level} title={`What ${name} sees`} who={who} tools={<Tabs value={seen} onChange={setSeen} on={{ wa: true, mail: true }} page="Page" />} onClose={onClose}>
       <Gets seen={seen} name={name} html={html} goes={goes} phone={phone} full={full} project={job?.name || 'a job'} sent={sent} />
-    </PoShell>
+    </LookWin>
   )
 }
 /** from its message in the chat */
