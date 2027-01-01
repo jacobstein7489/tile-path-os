@@ -14,7 +14,7 @@ const ODD = [/\bNaN\b/, /\bInvalid\b/, /\bundefined\b/, /\b[3-9]\d\d days\b/, /\
     const bad = []
     for (const role of ['owner', 'site', 'accounting']) {
       await p.evaluate((r) => window.__store.getState().setRole(r), role); await p.waitForTimeout(250)
-      for (const page of ['today', 'inbox', 'projects', 'schedule', 'tile', 'pos', 'leads', 'estimates', 'billing', 'crewpay', 'clients', 'subs', 'items', 'reports']) {
+      for (const page of ['today', 'inbox', 'projects', 'schedule', 'tile', 'pos', 'leads', 'estimates', 'money', 'pay', 'clients', 'subs', 'items', 'reports']) {
         await p.evaluate((page) => { const s = window.__store.getState(); s.closeAll(); s.go({ page }) }, page); await p.waitForTimeout(260); bad.push(...(await odd(`${role} ${page}`)))
       }
     }
