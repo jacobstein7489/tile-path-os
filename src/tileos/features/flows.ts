@@ -19,6 +19,7 @@ import { mailLive, emailPO, emailBatch } from './mailout'
 import { stepsFor, siteOf, realOwner, isFloor } from './steps'
 import { REAL, realMe } from '@/tileos/lib/save'
 import { TODAY, MONDAY, addDays, md, dayShort, workday, shiftISO, shiftText, isoFromLabel, labelFromIso } from '@/tileos/lib/today'
+import { whoIs } from '@/lib/clientwords'
 import { sameWords } from './todokinds'
 import { TILED_PCT, PREP_PCT, isPrepLine, prepOf, startOfDay, beforeIn, unmove, type BeforeMark } from './progress'
 
@@ -1933,7 +1934,7 @@ export function siteChange(o: SiteChangeInput) {
 }
 /** priced, and sent to the client. again: he has it, and the price or the work changed since */
 export function sendCO(id: string, amount: number, o: { to?: string } = {}) {
-  const job = S().jobs[S().money.find((x) => x.id === id)?.jobId || ''], who = S().clients[job?.clientId || '']?.name || job?.client || 'the client'
+  const job = S().jobs[S().money.find((x) => x.id === id)?.jobId || ''], c = S().clients[job?.clientId || ''], who = whoIs(job, c), mid = whoIs(job, c, true)
   S().commit((s) => {
     const m = s.money.find((x) => x.id === id)
     if (!m || !m.meta) return
@@ -1942,13 +1943,13 @@ export function sendCO(id: string, amount: number, o: { to?: string } = {}) {
     m.meta.sent = true
     delete m.said
     m.due = 'Waiting on GC approval'
-    m.log.push(L(me(), `Priced at ${fmtMoney(amount)}, sent ${again ? 'again ' : ''}to ${o.to || who}`))
+    m.log.push(L(me(), `Priced at ${fmtMoney(amount)}, sent ${again ? 'again ' : ''}to ${o.to || mid}`))
     const co = m.title.split(' · ')[0]
     closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'co:' + id).map((t) => t.id), 'Priced and sent')
     newTask(s, { jobId: m.jobId, title: `${who} to approve ${co}`, type: 'Changes', owner: 'ys', for: ['owner', 'pm'], watch: ['estimator', 'accounting', 'site'], state: 'waiting', waitingOn: who, followUp: md(workday(addDays(TODAY, 2))), tone: 'warn', blocks: `${m.meta.room} ${m.meta.surface.toLowerCase()}`, where: `${m.meta.room} · ${m.meta.surface.toLowerCase()}`, detail: `${m.meta.label}: ${m.meta.from} to ${m.meta.to}. Priced at ${fmtMoney(amount)}.`, action: { label: 'Open', kind: 'co:' + id } })
     setIssues(s, m.jobId, (iss) => iss.map((i) => (i.text.startsWith(co) ? { ...i, text: `${co} waiting on GC approval` } : i)))
-    addHist(s, m.jobId, { who: me(), kind: 'change', title: `${co} priced and sent to ${who} · ${fmtMoney(amount)}` })
-  }, `Sent to ${o.to || who}`, { sub: 'Their answer comes back here by itself.' })
+    addHist(s, m.jobId, { who: me(), kind: 'change', title: `${co} priced and sent to ${mid} · ${fmtMoney(amount)}` })
+  }, `Sent to ${o.to || mid}`, { sub: 'Their answer comes back here by itself.' })
 }
 /** his yes. byLink: he gave it on his own page (lib/client.server): nothing pops up, and the office heard it already */
 export function approveChange(id: string, o: { by: string; how: string; byLink?: boolean }) {
@@ -2022,11 +2023,11 @@ export function takeClientSaid() {
   const s0 = S()
   if (!['owner', 'pm', 'office'].includes(s0.role)) return
   const said = s0.money.filter((m) => m.kind === 'change' && m.said && !m.said.taken && m.step < 0 && m.meta)
-  said.filter((m) => m.said!.ok).forEach((m) => approveChange(m.id, { by: m.said!.by || s0.jobs[m.jobId]?.client || 'the client', how: 'On their page', byLink: true }))
+  said.filter((m) => m.said!.ok).forEach((m) => approveChange(m.id, { by: m.said!.by || whoIs(s0.jobs[m.jobId], s0.clients[s0.jobs[m.jobId]?.clientId || ''], true), how: 'On their page', byLink: true }))
   const no = said.filter((m) => !m.said!.ok).map((m) => m.id)
   if (no.length) S().commit((s) => {
     s.money.filter((m) => no.includes(m.id) && m.said && !m.said.taken).forEach((m) => {
-      const co = m.title.split(' · ')[0], j = s.jobs[m.jobId], who = s.clients[j?.clientId || '']?.name || j?.client || 'The client'
+      const co = m.title.split(' · ')[0], j = s.jobs[m.jobId], who = whoIs(j, s.clients[j?.clientId || ''])
       m.said!.taken = true
       m.due = 'They said not yet'
       m.log.push(L('system', `${who} said not yet${m.said!.why ? `: “${m.said!.why}”` : ''}`))

@@ -10,6 +10,7 @@ import { REAL } from '@/tileos/lib/save'
 import { PEOPLE, fmtMoney } from '@/tileos/data/model'
 import { tileOf } from '@/tileos/data/jobs'
 import { coWhat } from '@/tileos/lib/clientview'
+import { whoIs } from '@/lib/clientwords'
 import { addToBill, approveChange, sendCO } from './flows'
 import { Say, SumRow, WorkCard } from './greenwin'
 import { EstTag, type TagCat } from './qbestlist'
@@ -17,7 +18,7 @@ import { noLink } from './pocheck'
 import { PoShell } from './poview'
 import { SendButton } from './ownwa'
 import { emailWork, pageMail } from './mailout'
-import { pageMsg, pageName, pageOfJob, pagePeople, usePageLink, type Whose } from './clientlink'
+import { pageMsg, pageOfJob, pagePeople, usePageLink, type Whose } from './clientlink'
 
 const num = (v: string) => Math.round((Number(v.replace(/[^\d.]/g, '')) || 0) * 100) / 100
 const HOW = ['On the phone', 'By email', 'Signed'] as const
@@ -26,7 +27,7 @@ export function ChangeOrderModal({ id, level }: { id: string; level: number }) {
   const [amt, setAmt] = React.useState(() => String(m?.amount || m?.meta?.estimate || '')), [by, setBy] = React.useState<string>(), [how, setHow] = React.useState<(typeof HOW)[number]>(HOW[0]), [past, setPast] = React.useState(false), [edit, setEdit] = React.useState(false)
   if (!m?.meta || !job) return null
   const x = m.meta, { no, what } = coWhat(m), yes = m.step >= 0, out = !yes && !!x.sent, said = out && m.said && !m.said.ok ? m.said : undefined, pricing = !yes && (!out || edit), price = num(amt)
-  const who = w ? pageName(s, 'client' in w ? w : { client: job.clientId }) : job.client, them = 'client' in (w || {}) ? who : 'the client', to = w ? pagePeople(s, w as Whose)[0] : undefined
+  const who = whoIs(job, s.clients[job.clientId]), them = whoIs(job, s.clients[job.clientId], true), to = w ? pagePeople(s, w as Whose)[0] : undefined
   const tag: [TagCat, string] = yes ? (m.step > 0 || m.state === 'paid' ? ['done', 'On the bill'] : ['approved', 'Approved']) : said ? ['revision', 'Not yet'] : out ? ['sent', 'With them'] : ['estimating', 'To price']
   const ipo = s.ipos.find((p) => p.jobId === m.jobId && !p.extra), tile = tileOf(m.jobId, x.tileTag), others = s.money.filter((y) => y.jobId === m.jobId && y.kind === 'change' && y.id !== m.id && y.step >= 0).reduce((n, y) => n + (y.amount || 0), 0)
   const can = ['owner', 'pm', 'office', 'estimator', 'accounting'].includes(s.role), first = m.log[0]
