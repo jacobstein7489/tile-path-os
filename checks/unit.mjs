@@ -83,9 +83,9 @@ is('the crew list wasn’t sent: whoever sends it, and the admin', ['yakov', 'ys
   is('a computer: one, a line each', await phone(PC, [chat('Wrong wall'), chat('Come see')]), [['4 Sample', 'Yakov: Wrong wall\nYakov: Come see']])
   is('yesterday’s are gone once today’s come, on an iPhone too', await phone(IOS, [{ title: 'Call the store', body: '5 PM' }], [{ title: 'Old', body: '', data: { at: Date.now() - 864e5 } }, { title: 'This morning', body: '', data: { at: Date.now() } }]), [['This morning', ''], ['Call the store', '5 PM']]) }
 /* ---- the installer's own page: what's done leaves the list, "2 done" at the job's end */
-const Lp = await load('lib/listpage.ts')
-const lpage = Lp.renderList({ name: 'Leo', jobs: [{ name: '530 Mark', items: [{ kind: 'touch', id: 'a', text: 'Regrout the niche', media: [] }, { kind: 'touch', id: 'b', text: 'Clean the haze', done: 'his', undo: true, media: [] }, { kind: 'touch', id: 'c', text: 'Caulk the tub', done: 'checked', media: [] }] }] })
-is('the installer’s page: done is folded, not crossed out', [/line-through/.test(lpage), /<details class="fold"><summary>.*2 done/.test(lpage), lpage.indexOf('Clean the haze') > lpage.indexOf('<details'), lpage.indexOf('Regrout the niche') < lpage.indexOf('<details'), /1 to do on 1 job/.test(lpage)], [false, true, true, true, true])
+const Lp = await load('lib/listpage.ts'), fx = (id, text, x = {}) => ({ id, text, media: [], ...x })
+const lpage = Lp.renderList({ name: 'Leo', media: () => undefined, po: () => undefined, work: { left: 1, wait: [], soon: [], jobs: [{ id: 'm', name: '530 Mark', fix: [fx('a', 'Regrout the niche')], done: [fx('b', 'Clean the haze', { done: 'his', undo: true }), fx('c', 'Caulk the tub', { done: 'checked' })], todo: [], rooms: [], pos: [] }] } })
+is('the installer’s page: done is folded, not crossed out', [/line-through/.test(lpage), /<details class="fo"><summary>.*2 done/.test(lpage), lpage.indexOf('Clean the haze') > lpage.indexOf('<details'), lpage.indexOf('Regrout the niche') < lpage.indexOf('<details'), /1 thing to fix at 530 Mark\./.test(lpage)], [false, true, true, true, true])
 /* ---- many at once */
 const B = await load('tileos/features/pobulk.ts')
 const L = (item, n, unit, rate, room = 'Hall', extra = {}) => ({ item, itemId: item.toLowerCase().replace(/\W+/g, '-'), n, qty: `${n} ${unit}`.trim(), rate, amount: Math.round(n * rate), room, ...extra })

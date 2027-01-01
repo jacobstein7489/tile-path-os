@@ -1,0 +1,11 @@
+/* the built app on a port: its own server for the pages, its files as they are (gzip, like the site sends them) */
+import { register } from 'node:module'; import { pathToFileURL } from 'node:url'; import http from 'node:http'; import { readFileSync, existsSync, statSync } from 'node:fs'; import { gzipSync } from 'node:zlib'; import { extname } from 'node:path'
+const APP = process.env.APP, PORT = Number(process.env.PORT)
+register('data:text/javascript,' + encodeURIComponent(`export async function resolve(s, c, n) { if (s.startsWith('cloudflare:')) return { url: 'data:text/javascript,export const env = {}; export class DurableObject {}; export class WorkerEntrypoint {}; export default {}', shortCircuit: true }; return n(s, c) }`))
+process.env.LIST_LINK_SECRET ||= 'made-up'
+const mod = await import(pathToFileURL(APP + '/.output/server/index.mjs').href), PUB = APP + '/.output/public', TYPE = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' }, kept = new Map()
+http.createServer(async (q, r) => {
+  const path = decodeURIComponent(new URL(q.url, 'http://x').pathname), f = PUB + path
+  if (path !== '/' && existsSync(f) && statSync(f).isFile()) { const e = extname(f), zip = ['.js', '.css', '.html', '.json', '.svg'].includes(e); if (!kept.has(f)) kept.set(f, zip ? gzipSync(readFileSync(f)) : readFileSync(f)); r.writeHead(200, { 'content-type': TYPE[e] || 'application/octet-stream', 'cache-control': /^\/assets/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache', ...(zip ? { 'content-encoding': 'gzip' } : {}) }); r.end(kept.get(f)); return }
+  try { const a = await mod.default.fetch(new Request('http://127.0.0.1:' + PORT + q.url, { headers: { accept: q.headers.accept || '*/*' } }), { ASSETS: { fetch: async () => new Response('', { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} }); r.writeHead(a.status, Object.fromEntries(a.headers)); r.end(Buffer.from(await a.arrayBuffer())) } catch (e) { r.writeHead(500); r.end(String(e)) }
+}).listen(PORT, '127.0.0.1', () => console.log('up'))

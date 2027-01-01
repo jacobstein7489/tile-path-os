@@ -11,7 +11,7 @@ export function fakeDb() {
       if (q.op === 'delete') { const l = hit(); l.forEach((r) => rows.splice(rows.indexOf(r), 1)); return { data: l.map((r) => ({ id: r.id })), error: null } }
       if (q.op === 'update') { const l = hit(); l.forEach((r) => Object.assign(r, copy(q.v), { updated_at: new Date().toISOString() })); return { data: l.map((r) => ({ id: r.id })), error: null } }
       let l = hit(); for (const [k, up] of q.by.reverse()) l = [...l].sort((a, b) => (String(dig(a, k)) < String(dig(b, k)) ? -1 : 1) * (up ? 1 : -1))
-      return { data: copy(l.slice(q.at, q.at + q.n)).map(shape), error: null }
+      return { data: copy(l.slice(q.at, q.at + q.n)).map(shape), count: l.length, error: null }
     }
     const one = async () => { const r = run(); return { data: r.data?.[0] || null, error: r.error } }
     const o = { select: (c = '') => { if (q.op === 'get') q.cols = c; return o }, eq: (p, v) => { q.f.push((r) => dig(r, p) === v); return o }, like: (p, v) => { const re = like(v); q.f.push((r) => re.test(String(dig(r, p) ?? ''))); return o }, in: (p, v) => { q.f.push((r) => v.includes(dig(r, p))); return o }, gte: (p, v) => { q.f.push((r) => String(dig(r, p)) >= v); return o }, lt: (p, v) => { q.f.push((r) => String(dig(r, p)) < v); return o },
