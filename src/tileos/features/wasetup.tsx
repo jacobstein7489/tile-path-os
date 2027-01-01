@@ -5,7 +5,7 @@
  * decide: who gets a message, and what goes out by itself. The rest is there when it's asked for (···). Not connected yet: the steps,
  * and nothing else */
 import * as React from 'react'
-import { Check, ChevronDown, Copy, FlaskConical, Hand, Link2, ListChecks, MessageCircle, MoreHorizontal, Send } from 'lucide-react'
+import { Check, ChevronDown, Copy, FlaskConical, Link2, ListChecks, MessageCircle, MoreHorizontal, Send } from 'lucide-react'
 import { Avatar, Button, ROUND_BTN, TextArea } from '@/tileos/components/ui/core'
 import { Card } from '@/tileos/components/ui/page'
 import { Menu, MenuItem, MenuSep, Modal } from '@/tileos/components/ui/overlay'
@@ -60,7 +60,7 @@ function ByHand() {
   const [st, setSt] = React.useState<Setup>(null), [con, setCon] = React.useState<Con | 'busy' | null>(null), [more, setMore] = React.useState<'' | 'steps' | 'try'>('')
   React.useEffect(() => { if (more === 'steps' && !st && REAL.waSetup) void REAL.waSetup().then(setSt).catch((e) => setSt({ ok: false, why: e?.message || 'Couldn’t check' })) }, [more]) // eslint-disable-line react-hooks/exhaustive-deps
   const connect = () => { if (!REAL.waConnect || con === 'busy') return; setCon('busy'); void REAL.waConnect().then(setCon).catch((e) => setCon({ ok: false, why: e?.message || 'Couldn’t reach Tile OS’s server' })) }
-  const soft = () => askSure('Answer from inside Tile OS?', () => s.commit((x) => { x.rules.waSoft = true }, 'You can answer from Tile OS', { sub: 'To anyone who wrote in the last day.', undo: false }), 'Only once Meta said yes to the company. Until then WhatsApp doesn’t let it out.', 'Turn it on')
+  const soft = () => askSure('Answer from Tile OS?', () => s.commit((x) => { x.rules.waSoft = true }, 'You can answer from Tile OS', { sub: 'Whoever wrote in the last day.', undo: false }), 'Meta has to verify the company first. If WhatsApp doesn’t let one out, it says so, and you send it with one press.', 'Turn it on')
   return (
     <div data-wa-card="hand" data-wa-reads={last ? (last.old ? 'old' : '1') : '0'}><Card pad={false}>
       <div className="flex items-center gap-3 px-6 py-4 max-sm:px-4">
@@ -69,7 +69,6 @@ function ByHand() {
         {last && (last.old ? <span className="shrink-0 text-right text-[0.84375rem] font-semibold leading-snug text-warn-700 max-sm:max-w-[7.5rem]" data-wa-connected="0">Nothing since {last.when}</span> : <span className="inline-flex shrink-0 items-center gap-1.5 text-[0.84375rem] font-semibold text-ok-600" data-wa-connected="1"><Check className="h-4 w-4" strokeWidth={2.6} />Reading</span>)}
         {admin && (
           <Menu align="end" width={250} trigger={<button type="button" aria-label="More for WhatsApp" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2')} data-wa-more><MoreHorizontal /></button>}>
-            {last && <MenuItem icon={<Send className="h-4 w-4" />} onSelect={soft} data-wa-soft>Answer from Tile OS</MenuItem>}
             {last && <MenuItem icon={<FlaskConical className="h-4 w-4" />} onSelect={() => setMore('try')} data-wa-see-try>Try a message</MenuItem>}
             <MenuItem icon={<Link2 className="h-4 w-4" />} onSelect={() => setMore('steps')} data-wa-see-steps>{last ? 'How it’s connected' : 'Connect the number'}</MenuItem>
           </Menu>
@@ -78,11 +77,22 @@ function ByHand() {
       <p className="m-0 border-t border-line-2 px-6 py-4 text-[0.9375rem] leading-relaxed text-ink-2 max-sm:px-4" data-wa-hand-words>
         {last ? <>Tile OS reads what comes in and makes the to-dos. The last one came {last.when}. What you send goes from your own WhatsApp, with one press.</> : 'Tile OS writes the message and opens his chat. You press send there, from your own phone or computer. When he accepts or approves on our page, it shows here by itself.'}
       </p>
+      {last && admin && <AnswerHere on={false} onClick={soft} />}
       {last && admin && <WhoRings />}
     </Card>
     {more === 'steps' && <Modal level={0} size="md" onClose={() => setMore('')} title="How WhatsApp is connected" sub="Meta can close a number that has software on it. First prove the company to them, in Meta’s Security Center." bodyClass="px-6 pb-6 pt-2 max-sm:px-4"><Steps st={st} has={!!st && st.ok && st.key} con={con} connect={connect} /></Modal>}
     {more === 'try' && <TryIt onClose={() => setMore('')} />}
     </div>
+  )
+}
+/** (Jan 1, 12:33, Jacob: "We gotta figure out the messages, incoming, outgoing, Meta") answering from inside Tile OS, on or off, right on the card: it
+ *  was under ··· */
+function AnswerHere({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <label className={cn(LINE, 'cursor-pointer py-3')} data-wa-soft={on ? '1' : '0'}>
+      <span className={NAME}>Answer from Tile OS<span className="mt-0.5 block text-[0.875rem] leading-snug text-muted">Whoever wrote in the last day. Anyone else gets it from your own WhatsApp, with one press.</span></span>
+      <Switch on={on} onClick={onClick} label="Answer from Tile OS" />
+    </label>
   )
 }
 /** whose phone rings for what comes in: the job, the bills, the prices */
@@ -138,9 +148,7 @@ function Connected() {
           <Menu align="end" width={250} trigger={<button type="button" aria-label="More for WhatsApp" className={cn(ROUND_BTN, 'text-ink-2 hover:bg-wash-2')} data-wa-more><MoreHorizontal /></button>}>
             {first && <MenuItem icon={<ListChecks className="h-4 w-4" />} onSelect={() => setMore('words')} data-wa-see-words>What Meta approves</MenuItem>}
             <MenuItem icon={<FlaskConical className="h-4 w-4" />} onSelect={() => setMore('try')} data-wa-see-try>Try a message</MenuItem>
-            <MenuSep />
             <MenuItem icon={<Link2 className="h-4 w-4" />} onSelect={() => setMore('steps')} data-wa-see-steps>How it’s connected</MenuItem>
-            <MenuItem icon={<Hand className="h-4 w-4" />} onSelect={stop} data-wa-stop>Send by hand again</MenuItem>
           </Menu>
         )}
         {REAL.cloud && admin && !on && <Button size="sm" onClick={stop} data-wa-stop>Send by hand</Button>}
@@ -149,6 +157,7 @@ function Connected() {
         : !on ? <div className="border-t border-line-2 px-6 py-5 max-sm:px-4"><Steps st={st} has={key} con={con} connect={connect} /></div>
         : (
           <>
+            {admin && <AnswerHere on onClick={stop} />}
             {admin && <WhoRings />}
             {/* (Dec 30, 8:11: "people are used to communicate from WhatsApp, including Yakov and David") they stay there: lib/wateam */}
             {admin && (

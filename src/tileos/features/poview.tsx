@@ -215,7 +215,8 @@ export function PoAreas({ lines, changes = [], onChange, prices = true, beside, 
   const money = (n: number | undefined) => (n ? fmtMoney(n) : '')
   /* (Dec 31) his pay is to the cent: one of them has cents, they all show theirs */
   const c2 = inCents(lines), pay = (n: number) => fmtMoney(n, { cents: c2 })
-  const est = prices ? beside : undefined
+  /* the estimate's amounts beside his: only when a line or a room of it has one, never an empty column */
+  const est = prices && beside && (lines.some((l, i) => !!beside.of(l, i)) || areas.some((a) => !!beside.room(a.room))) ? beside : undefined
   /* the same columns all the way down: the names over them, each area's own total, each line */
   const G = cn('grid items-center gap-x-2 px-4 max-sm:px-3',
     !prices ? (edit ? 'grid-cols-[minmax(0,1fr)_6.5rem_1.75rem]' : 'grid-cols-[minmax(0,1fr)_6.5rem]')
