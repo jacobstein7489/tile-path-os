@@ -78,11 +78,11 @@ export function PoShell({ level, size, onClose, name, sub, under, side, sideFoot
              one line, level with the ✕. The small facts are under them. (Jan 1) A phone the same: where it stands, and its buttons at the
              end of that line */
           <div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 px-7 pb-2 pt-[1.5rem] max-lg:gap-x-3 max-lg:gap-y-1.5 max-lg:px-4 max-lg:pb-1 max-lg:pt-3">
-            <div className={cn('flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1', !tag && 'max-lg:hidden')}>{pick
+            <div className={cn('flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1', !tag && !line && 'max-lg:hidden')}>{pick
                 ? <button type="button" onClick={pick.onClick} aria-expanded={pick.open} title="Give it to someone else" className={cn(WIN_TITLE, '-mx-1.5 inline-flex items-center gap-1.5 rounded-lg px-1.5 text-left outline-none transition-colors hover:bg-wash-2 focus-visible:ring-2 focus-visible:ring-brand-100 max-lg:hidden')} data-po-who data-book-change>{title}<ChevronDown className={cn('h-5 w-5 shrink-0 text-muted transition-transform', pick.open && 'rotate-180')} aria-hidden /></button>
-                : <span className={cn(WIN_TITLE, 'max-lg:hidden')} data-po-who>{title}</span>}{tag}{dots && <span className="ml-auto lg:hidden">{dots}</span>}</div>
-            {tools && <span className={cn('flex min-w-0 items-center gap-2', !tag && 'max-lg:w-full', level === 0 && 'lg:mr-[3.25rem]', toolsWide && 'max-lg:hidden')} data-po-tools>{tools}</span>}
-            {line && <div className="basis-full break-words text-[0.875rem] leading-snug text-muted max-lg:text-[0.9375rem]" data-po-line-facts>{line}</div>}
+                : <span className={cn(WIN_TITLE, 'max-lg:hidden')} data-po-who>{title}</span>}{tag}{!tag && line && <span className="text-[0.9375rem] leading-snug text-muted lg:hidden">{line}</span>}{dots && <span className="ml-auto lg:hidden">{dots}</span>}</div>
+            {tools && <span className={cn('flex min-w-0 items-center gap-2', !tag && !line && 'max-lg:w-full', level === 0 && 'lg:mr-[3.25rem]', toolsWide && 'max-lg:hidden')} data-po-tools>{tools}</span>}
+            {line && <div className={cn('basis-full break-words text-[0.875rem] leading-snug text-muted max-lg:text-[0.9375rem]', !tag && 'max-lg:hidden')} data-po-line-facts>{line}</div>}
           </div>
           )}
         </>
@@ -116,12 +116,11 @@ export type CrewRow = {
   attrs?: Record<string, string>
 }
 /** who gets it. One: a round mark. A few: a square one. The one picked is on cream, the only light thing on the green */
-export function CrewPick({ rows, many, onTap, caption }: { rows: CrewRow[]; many?: boolean; onTap: (c: PersonKey) => void; /** a line over the first of these */ caption?: { before: PersonKey; text: string } }) {
+export function CrewPick({ rows, many, onTap }: { rows: CrewRow[]; many?: boolean; onTap: (c: PersonKey) => void }) {
   return (
     <div role={many ? 'group' : 'radiogroup'} aria-label="Who gets it" className="flex flex-col gap-1" data-crew-pick>
       {rows.map((r) => (
         <React.Fragment key={r.crew}>
-          {caption?.before === r.crew && <div className="px-3 pb-0.5 pt-3 text-[0.8125rem] font-medium text-muted" data-crew-caption>{caption.text}</div>}
           <button type="button" role={many ? 'checkbox' : 'radio'} aria-checked={r.on} onClick={() => onTap(r.crew)} data-book-quote={r.crew} {...(r.attrs || {})}
             className={cn('flex w-full items-center gap-3 rounded-[0.875rem] px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/60', r.on ? 'on-paper bg-[#f7f4ed] shadow-[0_0.375rem_1.25rem_-0.5rem_rgba(0,0,0,.35)]' : 'hover:bg-white/[.07]')}>
             <span className={cn('inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center transition-colors', many ? 'rounded-[0.375rem]' : 'rounded-full', r.on ? 'bg-forest-600 text-white' : 'border-[1.5px] border-white/40')} aria-hidden data-pick-mark={r.on ? '1' : '0'}>{r.on && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}</span>

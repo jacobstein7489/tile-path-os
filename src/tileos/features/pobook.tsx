@@ -394,14 +394,13 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
       under: q.o ? <span className="mt-1 block" data-ask-stand={oneStand(q.o).label}><EstTag cat={oneStand(q.o).cat} word={oneStand(q.o).label} /></span> : undefined,
       right: q.o ? (q.o.answer?.say === 'no' ? undefined : <span className="text-[1rem] font-semibold tnum text-ink">{fmtMoney(q.total)}</span>)
         : short(q) ? <span className="text-[0.875rem] text-muted" data-book-short={short(q)}>{short(q) === 2 ? 'No prices' : `${q.miss - least} missing`}</span>
-          : <><span className="block text-[1rem] font-semibold tnum leading-tight text-ink">{fmtMoney(q.total)}</span>{q.pct != null && (q.over || picked === q.crew) && <span className={cn('block text-[0.8125rem] tnum leading-snug', q.over ? 'font-semibold text-bad-600' : 'text-muted')}>{q.pct}%</span>}</>,
+          : <><span className="block text-[1rem] font-semibold tnum leading-tight text-ink">{fmtMoney(q.total)}</span>{q.pct != null && <span className={cn('block text-[0.8125rem] tnum leading-snug', q.over ? 'font-semibold text-bad-600' : 'text-muted')}>{q.pct}%</span>}</>,
     }
   })
-  /* (Jan 1) the ones who can't be priced yet: one line, tapped to see them */
-  const firstShort = way !== 'answers' ? quotes.findIndex((q) => short(q) > 0) : -1, openBare = bare0 || (firstShort >= 0 && quotes.slice(firstShort).some((q) => q.crew === picked || picks.includes(q.crew)))
-  const list1 = firstShort > 0 && !openBare ? crews.slice(0, firstShort) : crews
-  const caption = firstShort > 0 && openBare ? { before: quotes[firstShort].crew, text: 'Prices missing' } : undefined
-  const moreCrews = firstShort > 0 && !openBare && <button type="button" onClick={() => setBare0(true)} className="mt-1 flex h-10 w-full items-center gap-2 rounded-[0.875rem] px-3 text-left text-[0.9375rem] text-muted outline-none transition-colors hover:bg-white/[.07] hover:text-ink focus-visible:ring-2 focus-visible:ring-white/60" data-book-rest={crews.length - firstShort}>{crews.length - firstShort} with prices missing<ChevronDown className="h-4 w-4" aria-hidden /></button>
+  /* (Jan 1) the ones with no prices at all: one line, tapped to see them. One with a price or two missing stays on the list */
+  const none1 = way === 'answers' ? -1 : quotes.findIndex((q) => short(q) === 2), openBare = bare0 || (none1 >= 0 && quotes.slice(none1).some((q) => q.crew === picked || picks.includes(q.crew)))
+  const folds = none1 > 0 && !openBare, list1 = folds ? crews.slice(0, none1) : crews
+  const moreCrews = folds && <button type="button" onClick={() => setBare0(true)} className="mt-1 flex h-10 w-full items-center gap-2 rounded-[0.875rem] px-3 text-left text-[0.9375rem] text-muted outline-none transition-colors hover:bg-white/[.07] hover:text-ink focus-visible:ring-2 focus-visible:ring-white/60" data-book-rest={crews.length - none1}>{crews.length - none1} with no prices<ChevronDown className="h-4 w-4" aria-hidden /></button>
   const tabs = (!live.length || !!ask) && !wait && (
     <GreenTabs<'one' | 'few'> value={few ? 'few' : 'one'} onChange={(k) => { setFew(k === 'few'); setPicks([]); show(undefined) }}
       items={ask ? [{ key: 'one', label: 'Answers' }, { key: 'few', label: 'Ask more' }] : [{ key: 'one', label: 'One installer' }, { key: 'few', label: 'Ask a few' }]} />
@@ -445,12 +444,11 @@ export function BookInstallerModal({ jobId: asked, crew: first, instead: given, 
     <>
       <PoShell level={level} size="xl" onClose={s.close} name={job.name} sub={whichEst} under={tr.t.open ? trying : undefined} title={title}
         pick={way === 'one' && picked ? { open: listing, onClick: () => setListing(!listing) } : undefined}
-        side={folded ? undefined : <>{tabs && <div className="px-3 pb-2">{tabs}</div>}<div data-book-list={way}><CrewPick rows={list1} many={way === 'few'} onTap={tap} caption={caption} />{moreCrews}{nobody}</div></>}
+        side={folded ? undefined : <>{tabs && <div className="px-3 pb-2">{tabs}</div>}<div data-book-list={way}><CrewPick rows={list1} many={way === 'few'} onTap={tap} />{moreCrews}{nobody}</div></>}
         sideFoot={folded && lines.length > 0 ? <PayFoot who={PEOPLE[picked!].short} total={look ? look.after : total} share={share} cents={inCents(shown)} /> : undefined}
-        top={<>{!alone1 && tabs && <div className="px-3 pb-2">{tabs}</div>}<CrewPick rows={alone1 || list1} many={way === 'few'} onTap={tap} caption={alone1 ? undefined : caption} />{!alone1 && moreCrews}{nobody}</>}
+        top={<>{!alone1 && tabs && <div className="px-3 pb-2">{tabs}</div>}<CrewPick rows={alone1 || list1} many={way === 'few'} onTap={tap} />{!alone1 && moreCrews}{nobody}</>}
         tag={draft && (way === 'one') && (!picked || picked === draft.crew) ? <span data-book-saved={draft.id}><EstTag cat={ipoStatus(draft).cat} word={ipoStatus(draft).label} /></span> : pays && way === 'one' && !wait ? <span data-book-new><EstTag cat="quiet" word="Not sent yet" /></span> : undefined}
         line={draft ? [draft.id, picked === draft.crew ? prices : ''].filter(Boolean).join(' · ') : !picked && way !== 'answers' && !reading ? 'His pay shows once he’s picked' : pays && way === 'one' && !wait ? prices || undefined : undefined}
-        toolsWide={!pays || !rows.length}
         tools={reading ? undefined : <>
           {pays && rows.length > 0 && !wait && <PreviewButton disabled={!!look} onClick={() => setSending(way === 'few' ? 'ask' : 'see')} />}
           {(on?.length === 1 || listed || (pays && rows.length > 0)) && (

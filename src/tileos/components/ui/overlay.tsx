@@ -431,7 +431,8 @@ export function Menu({ trigger, children, align = 'end', width = 248, open, onOp
     <DM.Root modal={false} open={tap.open} onOpenChange={tap.onOpenChange}>
       <DM.Trigger asChild {...tap.trigger}>{trigger}</DM.Trigger>
       <DM.Portal>
-        <DM.Content {...scrollHere} align={align} sideOffset={6} collisionPadding={12} className="scroll-soft z-[300] max-h-[min(28.75rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto overscroll-contain rounded-[0.625rem] border border-line bg-pure p-1 shadow-pop animate-pop-in" style={{ width: typeof width === 'number' ? `${width / 16}rem` : width, maxWidth: 'calc(100vw - 24px)' }}>
+        {/* (Jan 1) a box it opened keeps the cursor: it doesn't go back to the button */}
+        <DM.Content {...scrollHere} onCloseAutoFocus={(e) => { if (document.activeElement?.matches('input, textarea, [contenteditable=true]')) e.preventDefault() }} align={align} sideOffset={6} collisionPadding={12} className="scroll-soft z-[300] max-h-[min(28.75rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto overscroll-contain rounded-[0.625rem] border border-line bg-pure p-1 shadow-pop animate-pop-in" style={{ width: typeof width === 'number' ? `${width / 16}rem` : width, maxWidth: 'calc(100vw - 24px)' }}>
           {children}
         </DM.Content>
       </DM.Portal>
