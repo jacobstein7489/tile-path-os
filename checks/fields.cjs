@@ -37,7 +37,7 @@ const NAMES = ['Customer', 'Designer', 'Tile store', 'Estimate', 'Installer', 'P
     is(T('an update is one row'), await p.locator('[data-update-line-words]').evaluateAll((l) => l.map((x) => x.getBoundingClientRect().height <= 26)), [true, true])
     /* the site manager: no money */
     await p.evaluate(() => { const s = window.__store.getState(); s.closeAll(); (s.setRole || ((r) => window.__store.setState({ role: r })))('site') }); await p.waitForTimeout(300); await openWin(p, { t: 'job', id: '118' }); if (size === 'phone') { await p.click('[data-project-details]'); await p.waitForTimeout(250) }
-    is(T('the site manager: no estimate, no PO'), (await read()).names, NAMES.filter((n) => !['Estimate', 'PO'].includes(n)))
+    is(T('the site manager: his installer’s PO, and no estimate'), (await read()).names, NAMES.filter((n) => !['Estimate'].includes(n)))
     is(T('no errors'), p.errs, []); await p.context().close()
   }
   await b.close(); process.exit(done() ? 1 : 0)

@@ -29,10 +29,10 @@ const seed = (p, stage) => p.evaluate(async ({ stage }) => {
       const p = await open(b, size, { scale: 2 }); await seed(p, stage)
       await p.evaluate(() => window.__store.getState().go({ page: 'job', id: 'elm' })); await p.waitForTimeout(900)
       if (!(await p.locator(V('[data-whats-left]')).count())) { await openWin(p, { t: 'job', id: 'elm' }); await p.waitForTimeout(700) }
-      const lines = () => p.evaluate(() => [...document.querySelectorAll('[data-whats-left] [data-left-line]')].filter((e) => e.getBoundingClientRect().width).map((e) => { const v = (q) => [...e.querySelectorAll(q)].find((x) => x.getBoundingClientRect().width), under = v('[data-left-under]'); return [e.dataset.leftLine, e.querySelector('[data-left-what]').innerText, (under ? under.innerText : `${v('[data-who-name]')?.innerText || ''} ${v('[data-left-when]')?.innerText || ''}`).replace(/\s+/g, ' ').trim(), !!v('[data-peek]')] }))
+      const lines = () => p.evaluate(() => [...document.querySelectorAll('[data-whats-left] [data-left-line]')].filter((e) => e.getBoundingClientRect().width).map((e) => { const v = (q) => [...e.querySelectorAll(q)].find((x) => x.getBoundingClientRect().width), under = v('[data-left-under]'); return [e.dataset.leftLine, e.querySelector('[data-left-what]').innerText, `${v('[data-faces]')?.dataset.faces || ''} ${(under || v('[data-left-when]'))?.innerText || ''}`.replace(/\s+/g, ' ').trim(), !!v('[data-peek]')] }))
       const l = await lines(); console.log(size, stage, JSON.stringify(l))
       is(T(`${stage}: each touch-up and each to-do is a line, the same way`), l.map((x) => x[0]).sort(), ['leak', 'p1', 'p2', 'trim', 'wp'])
-      is(T(`${stage}: who, on every one`), l.every((x) => /Philip|Yakov|Yaakov|You/.test(x[2])), true)
+      is(T(`${stage}: whose, on every one: a circle, no name`), [l.every((x) => /^(philip|yakov|ys)\b/.test(x[2])), await p.locator('[data-whats-left] [data-who-name]').count()], [true, 0])
       is(T(`${stage}: the video on both that came from it, and no empty box on the rest`), [l.filter((x) => x[3]).map((x) => x[0]).sort(), await p.locator('[data-whats-left] [data-left-touch-add]').count()], [['p2', 'wp'], 0])
       is(T(`${stage}: what's which, once`), await p.evaluate(() => [...document.querySelectorAll('[data-left-band]')].map((e) => e.dataset.leftBand)), stage === 'punch' ? ['Touch-ups', 'To do'] : ['To do', 'Touch-ups'])
       if (stage === 'punch') is(T('the touch-ups’ next step is on their band'), await p.textContent('[data-left-touch-go]'), 'Book the return visit')
