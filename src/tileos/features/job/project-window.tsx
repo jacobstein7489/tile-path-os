@@ -1,7 +1,8 @@
 /* The project's window. The same from everywhere: the job on the green, its parts beside it (job/board). */
+import { pageOfJob } from '../clientlink'
 import { unreadOf, whoSaid } from '../jobchat'
 import * as React from 'react'
-import { ChevronDown, ChevronLeft, Copy, MapPinned, MessageCircle, MoreHorizontal, Pencil, Plus, Printer, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronLeft, Copy, MapPinned, MessageCircle, MoreHorizontal, Pencil, Plus, Printer, Trash2, Eye } from 'lucide-react'
 import { useStore, historyOf, meOf, type Store } from '@/tileos/store'
 import { Button, Avatar, WIN_TITLE, CloseButton } from '@/tileos/components/ui/core'
 import { Modal, Menu, MenuItem, MenuSep, WinCtx } from '@/tileos/components/ui/overlay'
@@ -138,6 +139,8 @@ function useActs(job: Job) {
         {canEdit && <MenuItem icon={<Pencil className="h-4 w-4" />} onSelect={() => s.open({ t: 'editproject', id: job.id })} data-project-edit>Edit project</MenuItem>}
         {/* (Dec 22, Jacob: "how do I add it to my list to go visit?") a stop on today's route */}
         {['owner', 'pm', 'site'].includes(role) && <MenuItem icon={<MapPinned className="h-4 w-4" />} onSelect={() => addToRounds(me, job.id)} data-project-visit-today>Visit today</MenuItem>}
+        {/* (Dec 31) the builder's own page, or this project's (a private customer's) */}
+        {canEdit && !pricing && pageOfJob(s, job) && <MenuItem icon={<Eye className="h-4 w-4" />} onSelect={() => s.open({ t: 'clientpage', ...pageOfJob(s, job)! })} data-project-theirs>What {'client' in pageOfJob(s, job)! ? s.clients[job.clientId]?.name || 'the client' : 'the client'} sees</MenuItem>}
         {/* (Dec 24, Jacob: "I want to duplicate the project") the same client, designer, tile store and scope of work */}
         {canEdit && <MenuItem icon={<Copy className="h-4 w-4" />} onSelect={() => s.open({ t: 'dupproject', id: job.id })} data-project-duplicate>Duplicate</MenuItem>}
         {['owner', 'pm'].includes(role) && <><MenuSep /><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => s.open({ t: 'delete', kind: 'job', id: job.id })}>Delete</MenuItem></>}

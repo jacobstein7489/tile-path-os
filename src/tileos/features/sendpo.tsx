@@ -254,8 +254,8 @@ export function WayRow({ way, label, who, value, typed, on, onTurn, onType }: { 
 }
 
 /* ---------------- what he gets ---------------- */
-export function Tabs({ value, onChange, on }: { value: Seen; onChange: (k: Seen) => void; on: Record<Way, boolean> }) {
-  const items = ([['page', 'His page'], ['wa', 'WhatsApp'], ['mail', 'Email']] as [Seen, string][]).filter(([k]) => k === 'page' || on[k]).map(([key, label]) => ({ key, label }))
+export function Tabs({ value, onChange, on, page = 'His page' }: { value: Seen; onChange: (k: Seen) => void; on: Record<Way, boolean>; page?: string }) {
+  const items = ([['page', page], ['wa', 'WhatsApp'], ['mail', 'Email']] as [Seen, string][]).filter(([k]) => k === 'page' || on[k]).map(([key, label]) => ({ key, label }))
   React.useEffect(() => { if (!items.some((x) => x.key === value)) onChange('page') })
   return items.length > 1 ? <SegmentTabs value={value} onChange={onChange} items={items} className="max-sm:!flex max-sm:[&>button]:flex-1" /> : null
 }

@@ -16,6 +16,8 @@ export const Route = createFileRoute("/p/$token")({
         const q = { changed: u.has("changed"), failed: u.has("failed"), look: Number(u.get("look")) || 0, pdf: u.has("pdf"), person: !/bot|crawl|spider|preview|facebookexternalhit|whatsapp|telegram|slack|skype|google|bing|curl|headless/i.test(request.headers.get("user-agent") || "bot") };
         /* (Dec 31) "b." in front: his bills, for every PO he has (lib/bill.server) */
         if (token.startsWith("b.")) { const { billsPage } = await import("@/lib/bill.server"); return billsPage(token, { edit: u.has("edit"), changed: q.changed, failed: q.failed, none: u.has("none") }); }
+        /* (Dec 31) "g.": a builder's own page; "h.": one project's (lib/client.server) */
+        if (/^[gh]\./.test(token)) { const { clientPage } = await import("@/lib/client.server"); return clientPage(token, { said: u.get("said") || undefined, changed: q.changed, failed: q.failed, est: u.get("est") || undefined }); }
         if (/^[ac]\./.test(token)) { const { openedPage } = await import("@/lib/pocheck.server"); return openedPage(token, q); }
         const { poPage } = await import("@/lib/po.server");
         return poPage(token, q);
@@ -31,6 +33,7 @@ export const Route = createFileRoute("/p/$token")({
           const { billsAnswer } = await import("@/lib/bill.server");
           return billsAnswer(token, { v: v("v"), on: list("on"), much, xw: list("xw"), xa: list("xa"), xj: list("xj"), note: v("note") });
         }
+        if (/^[gh]\./.test(token)) { const { clientAnswer } = await import("@/lib/client.server"); return clientAnswer(token, { do: v("do"), k: v("k"), id: v("id"), v: v("v"), by: v("by"), why: v("why") }); }
         if (/^[ac]\./.test(token)) {
           const all = (k: string) => (form?.has(k) ? form.getAll(k).map(String) : undefined);
           const { openedAnswer } = await import("@/lib/pocheck.server");

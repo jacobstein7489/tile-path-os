@@ -29,7 +29,7 @@ import { EmailModal } from '@/tileos/features/email'
 import { SettingModal } from '@/tileos/features/setting'
 import { ShortageModal, ReportShortModal } from '@/tileos/features/shortage'
 import { ChatModal } from '@/tileos/features/chatview'
-import { PortalView } from '@/tileos/features/portal'
+
 import { NewClientModal } from '@/tileos/features/clientform'
 import { BillingPage } from '@/tileos/features/billing'
 import { ProjectsPage, NewRepairModal, NewProjectModal } from '@/tileos/features/projectlist'
@@ -70,12 +70,14 @@ import { TodosModal } from '@/tileos/features/todos'
 import { CrewReportModal } from '@/tileos/features/crewlist'
 import { AsksModal } from '@/tileos/features/asks'
 import { InstallerModal } from '@/tileos/features/job/checklist'
-import { MediaModal, SiteChangeModal, ChangeApproveModal, MeetingModal } from '@/tileos/features/field'
+import { MediaModal, SiteChangeModal, MeetingModal } from '@/tileos/features/field'
+import { ChangeOrderModal } from '@/tileos/features/changeorder'
+import { ClientPageModal, PortalView } from '@/tileos/features/clientlink'
 import { DailyModal } from '@/tileos/features/job/update'
 import { FilmHere } from '@/tileos/features/job/filmit'
 import { FileModal } from '@/tileos/features/docview'
 import { HeightsModal } from '@/tileos/features/heights'
-import { DrainModal, CO004Modal, ThinsetModal, QtyModal, ReceiveModal, VerifyModal, RolesModal } from '@/tileos/features/resolve'
+import { DrainModal, ThinsetModal, QtyModal, ReceiveModal, VerifyModal, RolesModal } from '@/tileos/features/resolve'
 import { MyNameModal } from '@/tileos/features/myname'
 import { JobContactModal } from '@/tileos/features/jobcontacts'
 import { FlowPage } from '@/tileos/features/flow-map'
@@ -207,7 +209,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'money': {
       /* a change asked on site has its own window: price it, send it, approve it */
       const mm = useStore.getState().money.find((x) => x.id === m.id)
-      return mm?.meta ? <ChangeApproveModal id={m.id} level={level} /> : <MoneyModal id={m.id} level={level} />
+      return mm?.meta ? <ChangeOrderModal id={m.id} level={level} /> : <MoneyModal id={m.id} level={level} />
     }
     case 'po': return <MaterialPOModal id={m.id} level={level} />
     case 'supplierorder': return <SupplierOrderModal level={level} />
@@ -288,7 +290,8 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'media': return <MediaModal items={m.items} index={m.index} level={level} />
     case 'file': return <FileModal id={m.id} back={m.back} rename={m.rename} level={level} />
     case 'sitechange': return <SiteChangeModal jobId={m.jobId} room={m.room} surface={m.surface} level={level} />
-    case 'coapprove': return <ChangeApproveModal id={m.id} level={level} />
+    case 'coapprove': return <ChangeOrderModal id={m.id} level={level} />
+    case 'clientpage': return <ClientPageModal client={m.client} job={m.job} level={level} />
     case 'meeting': return <MeetingModal taskId={m.taskId} jobId={m.jobId} kind={m.kind} level={level} />
     case 'heights': return <HeightsModal jobId={m.jobId} taskId={m.taskId} level={level} />
     case 'followup': return <FollowUpModal jobId={m.jobId} outcome={m.outcome} level={level} />
@@ -299,7 +302,6 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'assign': return <AssignModal jobId={m.jobId} crew={m.crew} start={m.start} level={level} />
     case 'booking': return <BookingModal id={m.id} level={level} />
     case 'drain': return <DrainModal level={level} />
-    case 'co004': return <CO004Modal level={level} />
     case 'thinset': return <ThinsetModal level={level} />
     case 'qty': return <QtyModal jobId={m.jobId} tag={m.tag} level={level} />
     case 'receive': return <ReceiveModal matId={m.matId} level={level} />

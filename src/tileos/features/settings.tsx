@@ -16,6 +16,7 @@ import { ROLES, PEOPLE, ACCESS_PAGES, reportsOf, LOGIN_TYPES, untakenSpot, type 
 import { MAT_RULES0, MAT_RULE_ROWS } from '@/tileos/data/takeoff'
 import { picksOf, ROLE, ROLE_LABEL, type MatRole } from './takeoff'
 import { poApprovers } from './flows'
+import { isMany } from '@/lib/clientwords'
 import { CUSTOMERS } from '@/tileos/data/jobs'
 import { addMember, updateMember, setAccess, resetAccess, removeMember } from './team'
 import { companySteps, addCompanyStep, removeCompanyStep, setCompanyStepOwner, setCompanyStepOff, renameCompanyStep, moveCompanyStep, BUILT_IN, type StepDef } from './steps'
@@ -497,18 +498,18 @@ export function AddPersonModal({ level }: { level: number }) {
       size="md"
       onClose={s.close}
       title="Add a person"
-      sub="They get an email, pick a password, and see only what their login allows."
+      sub={pick === 'client' ? 'A GC doesn’t sign in. You send him a link to his own page.' : 'They get an email, pick a password, and see only what their login allows.'}
       footer={
         <>
           {/* (a phone: the back arrow and the one button; a custom login is seen once it's added) */}
-          {pick !== 'custom' && <Button variant="ghost" icon={<Eye />} className="max-sm:hidden" onClick={() => s.setRole(role)}>See what they see</Button>}
+          {pick !== 'custom' && pick !== 'client' && <Button variant="ghost" icon={<Eye />} className="max-sm:hidden" onClick={() => s.setRole(role)}>See what they see</Button>}
           {(taken || failed) && <span className="text-[0.8125rem] font-medium text-bad-600" data-email-taken={taken ? '' : undefined}>{taken || failed}</span>}
           {/* (Dec 25) no Cancel: the ✕ closes it, the same as every window */}
-          {sent ? <Button className="ml-auto" variant="primary" icon={<Check />} onClick={s.close}>Done</Button> : <Button className="ml-auto" variant="primary" icon={<Mail />} disabled={!ok || busy} onClick={add}>{busy ? 'Sending…' : REAL.invite ? 'Send the invite' : 'Add them'}</Button>}
+          {pick === 'client' ? <Button className="ml-auto" variant="primary" icon={<Eye />} disabled={!client} onClick={() => s.swap({ t: 'clientpage', client })} data-add-gc>See their page</Button> : sent ? <Button className="ml-auto" variant="primary" icon={<Check />} onClick={s.close}>Done</Button> : <Button className="ml-auto" variant="primary" icon={<Mail />} disabled={!ok || busy} onClick={add}>{busy ? 'Sending…' : REAL.invite ? 'Send the invite' : 'Add them'}</Button>}
         </>
       }
     >
-      <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+      <div className={cn('mb-5 grid grid-cols-2 gap-4 max-sm:grid-cols-1', pick === 'client' && 'hidden')}>
         <Field label="First name"><TextInput data-autofocus value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
         <Field label="Last name"><TextInput value={last} onChange={(e) => setLast(e.target.value)} /></Field>
         <Field label="Email. They sign in with it"><TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" /></Field>
@@ -516,14 +517,14 @@ export function AddPersonModal({ level }: { level: number }) {
       </div>
       {/* (Dec 22, Jacob: "add a person GC, and then you have a huge list with a million boxes to select. It makes no
           sense") one dropdown for the login type, what it sees in one line under it; a GC's company: type to find it */}
-      <Field label="Login type" className="mt-5">
+      <Field label="Login type">
         <SearchSelect value={pick} onChange={(v) => setPick(v as Role | 'custom')} search={false} width={420} label="Login type"
           options={[...LOGINS.filter((r) => r.key !== 'owner').map((r) => ({ key: r.key, label: short(r.key), hint: r.sees })), { key: 'custom', label: 'Custom', hint: 'Its own name. You pick the pages it sees' }]} />
       </Field>
       {pick === 'client' && (
         <Field label="Which company" className="mt-4">
           <SearchSelect value={client} onChange={setClient} search width={420} label="Which company" placeholder="Type the company’s name" searchPlaceholder="Type the company’s name"
-            options={Object.values(CUSTOMERS).map((c) => ({ key: c.id, label: c.name, group: Object.values(s.jobs).some((j) => j.client === c.name) ? 'With projects' : 'Other companies' })).sort((a, b) => (a.group === b.group ? a.label.localeCompare(b.label) : a.group === 'With projects' ? -1 : 1))} />
+            options={Object.values(CUSTOMERS).filter((c) => !isMany(c.name)).map((c) => ({ key: c.id, label: c.name, group: Object.values(s.jobs).some((j) => j.client === c.name) ? 'With projects' : 'Other companies' })).sort((a, b) => (a.group === b.group ? a.label.localeCompare(b.label) : a.group === 'With projects' ? -1 : 1))} />
         </Field>
       )}
       {pick === 'custom' && (
@@ -537,7 +538,7 @@ export function AddPersonModal({ level }: { level: number }) {
         </>
       )}
       {pick === 'client' ? (
-        <div className="mt-4 rounded-xl bg-wash px-3.5 py-3 text-[0.8125rem] text-ink-2">They’ll see only their company’s projects: progress, photos, what needs their OK, their invoices and the messages. Never costs, pay or team-only notes.</div>
+        <div className="mt-4 rounded-xl bg-wash px-3.5 py-3 text-[0.8125rem] text-ink-2">On it: their projects, the updates you sent them, what needs their OK, and their invoices. Never your costs, pay or notes.</div>
       ) : pick !== 'custom' && (
       <div className="mt-4 rounded-xl bg-wash px-3.5 py-3">
         <div className="text-[0.78125rem] font-semibold text-muted">They’ll see</div>

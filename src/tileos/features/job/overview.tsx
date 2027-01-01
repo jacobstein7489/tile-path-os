@@ -20,7 +20,7 @@ import { shiftText } from '@/tileos/lib/today'
 export function surfaceFix(job: Job, room: string, sf: Surface): { label: string; run: () => void } | null {
   const s = useStore.getState()
   if (job.id === '119' && sf.name === 'Shower floor' && sf.state === 'blocked') return { label: 'Record answer', run: () => s.open({ t: 'drain' }) }
-  if (job.id === '119' && room === 'Boys Bath' && sf.state === 'hold') return { label: 'Record approval', run: () => s.open({ t: 'co004' }) }
+  if (job.id === '119' && room === 'Boys Bath' && sf.state === 'hold') return { label: 'Record approval', run: () => s.open({ t: 'coapprove', id: 'co119' }) }
   if (job.id === '119' && room === 'Girls Bath' && sf.state === 'waitmat') return { label: 'Receive', run: () => s.open({ t: 'receive', matId: 'om5' }) }
   if (job.id === '118' && sf.state === 'waitmat') return { label: 'Follow up', run: () => s.open({ t: 'po', id: 'PO-1042' }) }
   if (job.id === '530' && sf.state === 'blocked') {

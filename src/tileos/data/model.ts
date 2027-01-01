@@ -108,7 +108,7 @@ export const ROLES: RoleDef[] = [
   { key: 'site', label: 'Site manager', person: 'yakov', greetName: 'Yakov', sees: 'Walkthroughs, field issues, daily updates, the daily crew report', nav: ['today', 'projects', 'upcoming', 'tile', 'subs', 'profit'] },
   { key: 'materials', label: 'Materials', person: 'materials', greetName: 'team', sees: 'Tile quantities, deliveries, our POs', nav: ['today', 'projects', 'upcoming', 'tile', 'pos', 'items', 'suppliers'] },
   { key: 'accounting', label: 'Accounting', person: 'accounting', greetName: 'team', sees: 'Billing, purchase orders and installer pay', nav: ['money', 'today', 'pos', 'pay'] },
-  { key: 'client', label: 'GC · Client', person: 'gcpp', greetName: 'there', sees: 'Only their own projects. Progress, photos, approvals, invoices and messages', nav: ['portal'] },
+  { key: 'client', label: 'GC · Client', person: 'gcpp', greetName: 'there', sees: 'No sign-in. A link to their own page: their projects, what needs their OK, their invoices', nav: ['portal'] },
   { key: 'crew', label: 'Crew · foreman', person: 'philip', greetName: 'Philip', sees: 'Where to work and what not to start. On his phone', nav: [] },
 ]
 /** the login types people get: five inside, plus the installers' phones and the GC's portal.
@@ -337,6 +337,8 @@ export interface Job {
     /** (Dec 26, 22:41) its PO is to make (on the list with nobody picked); the estimates whose PO was taken off the list; and
      *  what was changed on the lines before anyone was picked, by estimate */
     po?: boolean; noPo?: string[]; work?: Record<string, { off: string[]; set: Record<string, { item?: string; n?: number }>; add: { k: string; item: string; n?: number; unit?: string; itemId?: string; room?: string; note?: string }[] }> }
+  /** (Dec 31) its own page (a private customer's project): who got the link, when */
+  linked?: { to: string; at: string }
   /** who sold it, for this project: each salesperson, their rate (%) and what they've been paid — set from the
    *  client's salespeople the first time one of them is paid on it (until then the project goes by the client's) */
   sales?: SaleShare[]
@@ -371,6 +373,8 @@ export interface Customer {
   sales?: { who: string; rate: number }[]
   /** (Dec 28) who their invoices go to, the way one was last sent from here: to, and who's copied on their side */
   billMail?: { to: string; cc: string[] }
+  /** (Dec 31) his own page (lib/client.server): what he said "not yet" to, an estimate each (its QuickBooks number), and who got the link, when */
+  said?: Record<string, { why: string; at: string }>; linked?: { to: string; at: string }
 }
 
 export const fmtMoney = (n: number, opts: { cents?: boolean; compact?: boolean } = {}) => {

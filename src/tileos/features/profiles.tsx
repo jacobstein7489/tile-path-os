@@ -3,7 +3,7 @@
 import { draftWords } from './postand'
 import { smp } from '@/tileos/lib/save'
 import * as React from 'react'
-import { Phone, Mail, MapPin, ChevronRight, CalendarDays, FileText, Building2, HardHat, Hourglass, Truck, Package, Receipt, Footprints, Pencil, Trash2, UserPlus, ListChecks } from 'lucide-react'
+import { Phone, Mail, MapPin, ChevronRight, CalendarDays, FileText, Building2, HardHat, Hourglass, Truck, Package, Receipt, Footprints, Pencil, Trash2, UserPlus, ListChecks, Eye } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button, UnderlineTabs, WIN_TITLE } from '@/tileos/components/ui/core'
 import { Modal } from '@/tileos/components/ui/overlay'
@@ -21,6 +21,7 @@ import { jobMoney, billWhere } from './job/money-tab'
 import { crewFree } from './upcoming'
 import { billCash, billJobs, billedOn, BILL_TAG, hisPos, jobsSaid } from './crewbills'
 import { billSum, weekSaid } from '@/lib/crewbill'
+import { isMany } from '@/lib/clientwords'
 import { TODAY } from '@/tileos/lib/today'
 import { keepCrewRates, learnFromPOs } from './crewprices'
 import { fromSays, hisPrice, kindOfWork, type HisPrice } from './hisprice'
@@ -35,8 +36,9 @@ const shortDate = (iso: string) => new Date(iso + 'T12:00:00').toLocaleDateStrin
 /* ================= the shared frame ================= */
 type Kpi = { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: 'bad' | 'warn' | 'ok'; tab?: string }
 function Profile({
-  level, lead, kind, name, lines, kpis, tabs, tab, setTab, children, footer, onEdit,
+  level, lead, kind, name, lines, kpis, tabs, tab, setTab, children, footer, onEdit, action,
 }: {
+  /** a button at the top, beside the name (a phone: under it) */ action?: React.ReactNode
   level: number
   lead: React.ReactNode
   kind: string
@@ -68,7 +70,9 @@ function Profile({
               </a>
             ))}
           </div>
+          {action && <div className="mt-3.5 sm:hidden">{action}</div>}
         </div>
+        {action && <div className="shrink-0 max-sm:hidden">{action}</div>}
       </div>
       <div className="mt-5 grid grid-cols-4 gap-3 max-md:grid-cols-2">
         {kpis.map((k) => (
@@ -207,6 +211,7 @@ export function ClientProfile({ id, level }: { id: string; level: number }) {
       kind={`Client · ${c.kind}`}
       name={c.name}
       onEdit={() => s.open({ t: 'newclient', id })}
+      action={!isMany(c.name) && won.length > 0 && ['owner', 'pm', 'office', 'accounting', 'sales', 'estimator'].includes(s.role) ? <Button icon={<Eye />} onClick={() => s.open({ t: 'clientpage', client: id })} data-client-page>Their page</Button> : undefined}
       lines={[...(c.phone ? [{ icon: <Phone />, text: c.phone, href: `tel:${c.phone}` }] : []), ...(c.email ? [{ icon: <Mail />, text: c.email, href: `mailto:${c.email}` }] : []), ...reachLines(c.more), ...(c.address ? [{ icon: <MapPin />, text: c.address }] : [])]}
       kpis={[
         { label: 'Open projects', value: live.length, sub: `${won.length} won with us`, tab: 'projects' },

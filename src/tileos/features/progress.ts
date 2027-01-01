@@ -5,13 +5,13 @@
 import { useStore, addHist, meOf, recalc, NOW, type Store } from '@/tileos/store'
 import { surfacePct, takesTile, isPrepLine, type Surface } from '@/tileos/data/jobs'
 import { TILED_PCT, PREP_PCT, prepFits } from '@/tileos/lib/updatewords'
+import { isGrouted, isTiled, roomStage, type RoomStage } from '@/tileos/lib/roomstage'
 import type { DiaryEntry } from '@/tileos/data/field'
 import { TODAY, addDays, dow, isoFromLabel } from '@/tileos/lib/today'
 
-export { TILED_PCT, PREP_PCT, prepFits }
+export { TILED_PCT, PREP_PCT, prepFits, isTiled, isGrouted }
 /** under a quarter: still the prep */
 const isPrepPct = (p: number) => p > 0 && p < 25
-export const isTiled = (x: Surface) => x.state === 'done' || !!x.tiledOn || (x.pct || 0) >= TILED_PCT
 /** (Dec 21, Jacob: "We don't need a million options for prep. It's prep… by walls, there's no really prep, unless by
  *  bathrooms, there's waterproofing… by floors, they put like a skim coat") the prep on the scope as its own line (the
  *  waterproofing, a skim coat, the leveling) isn't a line in the daily update or on Progress: it's the Prep on its floor
@@ -36,7 +36,6 @@ export function startOfDay(diary: DiaryEntry[] | undefined, room: string, surfac
   }
   return base
 }
-export const isGrouted = (x: Surface) => x.state === 'done' || !!x.groutedOn
 /** (Dec 2) where a wall or floor is — it comes from the daily updates, nothing to tick on the scope: Done (grouted),
  *  Tiled (the tile's in, the grout left), 40%, Later (left for later) — nothing when it hasn't started */
 export function lineWord(x: Surface, tile = true): string {
@@ -208,27 +207,14 @@ export function setWallProgress(jobId: string, room: string, surface: string, to
 }
 
 /* ---------------- (Dec 9) a room in four words: Prep · Install · Grout · Done ---------------- */
-/** where a whole room is, the easy way — set by hand at a site visit */
-export type RoomStage = 'none' | 'prep' | 'install' | 'grout' | 'done'
+/** where a whole room is, the easy way: set by hand at a site visit (what each means: lib/roomstage) */
+export { roomStage, type RoomStage }
 export const ROOM_STAGES: { k: Exclude<RoomStage, 'none'>; label: string; hint: string }[] = [
   { k: 'prep', label: 'Prep', hint: 'Getting it ready: the floor, the walls, the waterproofing' },
   { k: 'install', label: 'Install', hint: 'The tile is going in' },
   { k: 'grout', label: 'Grout', hint: 'The tile is in. The grout is left' },
   { k: 'done', label: 'Done', hint: 'Grouted. Finished' },
 ]
-/** where a room is: done once every tiled wall and floor is grouted, grout once all their tile is in, install once tile
- *  is going in, prep once anything started (the waterproofing, the floor). What's left for later doesn't hold it up */
-export function roomStage(r: { surfaces: Surface[] }): RoomStage {
-  const xs = r.surfaces.filter((x) => !x.later)
-  if (!xs.length) return 'none'
-  const tile = xs.filter((x) => takesTile(x.name))
-  const base = tile.length ? tile : xs
-  if (base.every(isGrouted)) return 'done'
-  if (base.every(isTiled)) return 'grout'
-  if (base.some((x) => isTiled(x) || surfacePct(x) >= 25)) return 'install'
-  if (xs.some((x) => surfacePct(x) > 0)) return 'prep'
-  return 'none'
-}
 /** a whole room put at a stage, by hand: every wall and floor in it moves with it — the tile to its step, what isn't tile
  *  (the waterproofing, the floor prep) done once the tile goes in. One that's stopped stays stopped */
 export function setRoomStage(jobId: string, room: string, k: Exclude<RoomStage, 'none'>, o: { why?: string; /** more in the same change (the visit ticked off): one Undo */ also?: (s: Store) => void; /** no pop-up: the four words show it (a visit, room after room) */ quiet?: boolean } = {}) {

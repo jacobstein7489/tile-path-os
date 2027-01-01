@@ -390,6 +390,11 @@ export const workMail = (s: Store, o: { subject: string; first: string; say: str
   subject: o.subject,
   html: briefMail({ first: o.first, say: o.say, job: siteOf(s.jobs[o.jobId]), total: money(o.total), sub: o.sub, link: o.link, button: o.button, from: sender(s).name, look: lookOf(s.rules), sign: signed(s, sender(s).name) }),
 })
+/** (Dec 31) a builder's own page (features/clientlink): what waits for his yes, or only that it's there */
+export function pageMail(s: Store, o: { name: string; first: string; link: string; asks: number; one?: string; /** what the one comes to */ sum?: number }): { subject: string; html: string } {
+  const what = o.asks === 1 ? `${o.one || 'Something'} needs your OK` : o.asks ? `${o.asks} things need your OK` : 'Your page with Cobblestone'
+  return { subject: o.asks ? what : `${o.name} · your page with Cobblestone`, html: briefMail({ first: o.first, say: `${o.asks ? `${what}. ` : ''}Here’s your page: how your projects are going, the videos, and your invoices. It’s always the same link.`, ...(o.asks === 1 && o.sum ? { job: o.one || o.name, total: money(o.sum) } : { job: o.asks ? o.name : 'Your page', total: o.asks ? `${o.asks} to approve` : o.name }), link: o.link, button: 'Open your page', from: sender(s).name, look: lookOf(s.rules), sign: signed(s, sender(s).name) }) }
+}
 export async function emailWork(to: string[], m: { subject: string; html: string }): Promise<boolean> {
   const l = clean(to)
   return mailLive() && l.length > 0 && (await go({ to: l, ...m }, useStore.getState())).ok

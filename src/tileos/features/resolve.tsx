@@ -10,7 +10,7 @@ import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, ROLES, type Role, LOGIN_TYPES, loginOf } from '@/tileos/data/model'
 import { tileOf, hasTile, sfFor } from '@/tileos/data/jobs'
 import { needNow, shortNow } from '@/tileos/data/work'
-import { DRAIN_ANSWERS, resolveDrain, approveCO004, thinsetDecision, settleQty, receiveMat, verifyPunch } from './flows'
+import { DRAIN_ANSWERS, resolveDrain, thinsetDecision, settleQty, receiveMat, verifyPunch } from './flows'
 import { setTileOrdered } from './flows2'
 import { shiftText, shiftDeep } from '@/tileos/lib/today'
 
@@ -53,77 +53,6 @@ export function DrainModal({ level }: { level: number }) {
         {DRAIN_ANSWERS.map((a, i) => (
           <OptionCard key={i} on={pick === i} onClick={() => setPick(i)} title={a.a} sub={a.b} icon={<Droplets className="h-5 w-5" />} />
         ))}
-      </div>
-    </Modal>
-  )
-}
-
-export function CO004Modal({ level }: { level: number }) {
-  const close = useStore((s) => s.close)
-  const [by, setBy] = React.useState('')
-  const [how, setHow] = React.useState('')
-  const cascade = [
-    { i: Layers3, t: 'Scope', d: 'Full height becomes the approved scope. The 3 ft version stays in history.' },
-    { i: Package, t: 'Finish tile', d: 'About 96 SF more T-06. The GC is asked to add it to their order.' },
-    { i: ScrollText, t: 'Materials', d: 'Thinset, grout, clips and metal recalculated.' },
-    { i: CalendarDays, t: 'Schedule', d: shiftText('About one more crew day. Finish moves to Oct 12.') },
-    { i: Smartphone, t: 'Crew', d: 'Philip’s phone changes from “hold at 3 ft” to full height.' },
-    { i: Receipt, t: 'Accounting', d: 'CO-004 becomes ready to bill · $6,850.' },
-  ]
-  return (
-    <Modal
-      level={level}
-      size="lg"
-      onClose={close}
-      title="Record CO-004 approval"
-      header={<JobHead jobId="119" kicker="Change order CO-004" title="Boys bath walls · 3 ft to full height" right={<div className="text-right"><div className="text-[1.5rem] font-bold tnum text-ink">$6,850</div><div className="text-[0.78125rem] text-muted">{shiftText('Priced Sep 24')}</div></div>} />}
-      footer={
-        <>
-          <span className="text-[0.84375rem] text-muted">{how === 'Verbal' ? 'Verbal is allowed. A “get it in writing” item is created.' : 'One approval updates six departments.'}</span>
-          <div className="ml-auto" aria-hidden />
-          <Button variant="primary" disabled={!by || !how} icon={<ShieldCheck className="h-[1.125rem] w-[1.125rem]" />} onClick={() => approveCO004({ by, how })}>Record approval</Button>
-        </>
-      }
-    >
-      <div className="grid grid-cols-[1fr_23.75rem] gap-8 max-md:grid-cols-1 max-md:gap-6">
-        <div className="flex flex-col gap-6">
-          <div className="flex items-center gap-3 rounded-2xl border border-line p-4">
-            <div className="flex-1 text-center">
-              <div className="text-[0.78125rem] text-muted">Approved today</div>
-              <div className="text-[1.125rem] font-bold text-muted line-through decoration-faint">3 ft high</div>
-            </div>
-            <ArrowRight className="h-5 w-5 text-faint" />
-            <div className="flex-1 text-center">
-              <div className="text-[0.78125rem] text-muted">Client asked for</div>
-              <div className="text-[1.125rem] font-bold text-ink">Full height</div>
-            </div>
-          </div>
-          <Field label="Who approved it?">
-            <div className="flex flex-wrap gap-2">
-              {['GC project manager', 'Owner’s rep', 'Client'].map((x) => <Chip key={x} on={by === x} onClick={() => setBy(x)}>{x}</Chip>)}
-            </div>
-          </Field>
-          <Field label="How?">
-            <div className="flex flex-wrap gap-2">
-              {['Signed change order', 'Email', 'Verbal'].map((x) => <Chip key={x} on={how === x} onClick={() => setHow(x)}>{x}</Chip>)}
-            </div>
-            {how === 'Verbal' && <div className="mt-2.5 flex items-center gap-2 rounded-xl bg-warn-50 px-3 py-2.5 text-[0.84375rem] text-warn-700"><AlertTriangle className="h-4 w-4" />Allowed by company rule. Written backup is required and tracked.</div>}
-          </Field>
-        </div>
-        <div className="rounded-2xl border border-brand-100 bg-brand-50/50 p-5">
-          <div className="text-[0.9375rem] font-semibold text-ink">The moment you approve</div>
-          <div className="mt-3 flex flex-col gap-3">
-            {cascade.map((c) => (
-              <div key={c.t} className="flex gap-3">
-                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-brand-600 shadow-card"><c.i className="h-4 w-4" /></span>
-                <div>
-                  <div className="text-[0.84375rem] font-semibold text-ink">{c.t}</div>
-                  <div className="text-[0.8125rem] leading-snug text-ink-2">{c.d}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
       </div>
     </Modal>
   )

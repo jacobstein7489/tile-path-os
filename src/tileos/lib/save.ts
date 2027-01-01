@@ -69,6 +69,9 @@ export const REAL: {
   poPage?: (id: string, crew?: string) => Promise<string | null>
   /** (Dec 31) an installer's page for his bills: always the same link */
   billLink?: (crew: string) => Promise<string | null>
+  /** (Dec 31) a builder's own page: its link, and the page itself to look at (lib/client) */
+  clientLink?: (w: { client: string } | { job: string }) => Promise<string | null>
+  clientLook?: (w: { client: string } | { job: string }) => Promise<string | null>
   /** (Dec 28) the published site has the pages these links open (it's behind until it's published): false, and a link would
    *  open a 404 */
   pagesLive?: () => Promise<boolean>

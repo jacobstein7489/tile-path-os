@@ -35,6 +35,7 @@ import { placesSuggest, placeLocate, placePin, placeLocateMany } from '@/lib/pla
 import { njNewHouses } from '@/lib/newhouses'
 import { listLinkFor } from '@/lib/list'
 import { billLinkFor, pagesLive, poLinkFor, poPageLink } from '@/lib/po'
+import { clientLinkFor, clientLookFor } from '@/lib/client'
 import { dayLinkFor, visitLinkFor } from '@/lib/visit'
 import { chatLinkFor, chatSendFor } from '@/lib/chat'
 import { waClaim, waConnect, waHow, waMedia, waSend, waSetup, waForms, waSendForm, waTodo } from '@/lib/whatsapp'
@@ -642,6 +643,8 @@ export async function startCloud(user: User, opts: { admin: boolean; name: strin
   /* (Dec 8) an installer's touch-ups page: the published app's address, so it opens on his phone */
   REAL.poLink = async (id, crew) => { try { const r = await poLinkFor({ data: { id, crew } }); return r.ok ? `${PUBLISHED}/p/${r.token}` : null } catch { return null } }
   REAL.poPage = async (id, crew) => { try { const r = await poPageLink({ data: { id, crew } }); return r.ok ? `${PUBLISHED}/p/${r.token}` : null } catch { return null } }
+  REAL.clientLink = async (w) => { try { const r = await clientLinkFor({ data: w }); return r.ok ? `${PUBLISHED}/p/${r.token}` : null } catch { return null } }
+  REAL.clientLook = async (w) => { try { const r = await clientLookFor({ data: w }); return r.ok ? r.html : null } catch { return null } }
   REAL.billLink = async (crew) => { try { const r = await billLinkFor({ data: { crew } }); return r.ok ? `${PUBLISHED}/p/${r.token}` : null } catch { return null } }
   let pagesThere = typeof location !== 'undefined' && location.origin === PUBLISHED
   REAL.pagesLive = async () => { if (pagesThere) return true; try { pagesThere = (await pagesLive()).live; return pagesThere } catch { return true } }
@@ -740,6 +743,8 @@ export function startSample(user: User, opts: { admin: boolean; name: string; ap
   REAL.poLink = undefined
   REAL.poPage = undefined
   REAL.billLink = undefined
+  REAL.clientLink = undefined
+  REAL.clientLook = undefined
   REAL.pagesLive = undefined
   REAL.visitLink = undefined
   REAL.dayLink = undefined

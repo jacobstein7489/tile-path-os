@@ -60,7 +60,7 @@ export const DIARY0: Record<string, DiaryEntry[]> = {
       note: 'Monday: guest bath walls and the powder floor.',
     },
     {
-      id: 'd119-0925', date: 'Sep 25', day: 'Fri, Sep 25', who: 'philip', workers: 4,
+      id: 'd119-0925', date: 'Sep 25', day: 'Fri, Sep 25', who: 'philip', workers: 4, shared: { to: ['GC project manager'], day: '2026-09-25', time: '4:05 PM' },
       rooms: [
         { room: 'Master Bath', items: [I('Shower wall A', 40, 70), I('Shower wall B', 0, 20)], media: [P('toscana', 'Wall A. Full tile at the doorway', 'Shower wall A'), P('toscana', 'Wall B. Niche layout marked', 'Shower wall B')] },
         { room: 'Girls Bath', items: [], media: [], note: '4 of 6 brass profiles arrived. Corners wait for the last 2.' },

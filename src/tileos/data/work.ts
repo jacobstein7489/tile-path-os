@@ -166,7 +166,7 @@ export const TASKS0: Task[] = [
     id: 't-co004', jobId: '119', title: 'CO-004 waiting on the GC', type: 'Changes', owner: 'ys', for: ['owner', 'pm'], watch: ['estimator', 'accounting', 'site'],
     state: 'waiting', waitingOn: 'GC', followUp: 'Tomorrow', tone: 'warn', blocks: 'Boys bath walls above 3 ft', where: 'Boys Bath · main walls',
     detail: 'Full-height walls instead of the approved 3 ft. Priced at $6,850. About 96 SF more T-06 and one crew day.',
-    action: { label: 'Record approval', kind: 'co004' },
+    action: { label: 'Open', kind: 'co:co119' },
     log: [L('Sep 24', 'ys', 'Client asked for full height in the boys bath'), L('Sep 24', 'estimator', 'Priced: 96 SF more tile, one crew day, $6,850'), L('Sep 24', 'ys', 'Sent to the GC for approval'), L('Sep 26', 'ys', 'Called the GC. Reviewing with the owner')],
   },
   {
@@ -544,6 +544,9 @@ export interface MoneyItem {
   bill?: BillBreakdown
   /** the invoice in QuickBooks (the real app, once it's connected) */
   qb?: QbLink
+  /** (Dec 31) a change order: what the builder said on his own page (lib/client.server), to the price it was then. taken: the office's app did
+   *  the rest (the bill, the crew, the installer's PO) */
+  said?: { ok: boolean; by?: string; why?: string; at: string; amount: number; taken?: boolean }
 }
 /** a bill's invoice in QuickBooks: which one it is, what's open on it there, and the payments that went each way —
  *  so a payment is never counted twice */
@@ -600,7 +603,8 @@ export const MONEY0: MoneyItem[] = [
   { id: 'req118', jobId: '118', kind: 'progress', title: 'Progress bill #1 · through Sep 19', amount: 14000, step: 2, state: 'waiting', ref: '#1046', due: 'With the GC', note: 'Sent Sep 22. Waiting for the owner’s rep to approve.', log: [L('Sep 22', 'accounting', 'Invoice #1046 sent')], action: 'Record approval' },
   { id: 'req24c', jobId: '24c', kind: 'progress', title: 'Progress bill #3', amount: 8835, step: 3, state: 'waiting', ref: '#1041', due: 'Due Oct 1', dueTone: 'warn', note: 'Approved Sep 8.', log: [L('Sep 1', 'accounting', 'Invoice #1041 sent'), L('Sep 8', 'system', 'Approved')], action: 'Record payment' },
   { id: 'custpo114', jobId: '114', kind: 'custpo', title: 'Client PO / subcontract', amount: null, step: 0, state: 'waiting', due: 'Requested Sep 21', note: 'Company rule: their PO before the first bill.', log: [L('Sep 21', 'office', 'Requested from the GC')], action: 'Mark received' },
-  { id: 'co119', jobId: '119', kind: 'change', title: 'CO-004 · boys bath full height', amount: 6850, step: -1, state: 'upcoming', due: 'Waiting on GC approval', note: 'Not billable until approved. Billing opens by itself the moment approval is recorded.', log: [L('Sep 24', 'ys', 'Sent to the GC')] },
+  { id: 'co119', jobId: '119', kind: 'change', title: 'CO-004 · boys bath full height', amount: 6850, step: -1, state: 'upcoming', due: 'Waiting on GC approval', note: 'Not billable until approved. Billing opens by itself the moment approval is recorded.', log: [L('Sep 24', 'ys', 'Asked on site by the homeowner'), L('Sep 24', 'ys', 'Priced at $6,850, sent to Park Place Development')],
+    meta: { room: 'Boys Bath', surface: 'Main walls', label: 'Height', from: '3 ft', to: 'Full height', sfDelta: 96, tileTag: 'T-06', tileSF: 96, ipoQty: '+96 SF wall tile', ipoAmount: 1730, doTile: true, doIPO: true, by: 'Homeowner', sent: true, estimate: 2690 } },
   { id: 'fin828', jobId: '828', kind: 'final', title: 'Final bill', amount: 21300, step: -1, state: 'upcoming', due: 'After punch', note: 'Opens when punch is verified and closeout passes.', log: [] },
   { id: 'fin2385', jobId: '2385', kind: 'final', title: 'Final bill', amount: 42500, step: -1, state: 'upcoming', due: 'After punch', note: 'Opens when punch is verified and closeout passes.', log: [] },
   { id: 'fin24c', jobId: '24c', kind: 'final', title: 'Final bill', amount: 14725, step: -1, state: 'upcoming', due: 'After punch', note: 'Opens when punch is verified and closeout passes.', log: [] },

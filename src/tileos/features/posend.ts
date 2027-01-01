@@ -17,6 +17,7 @@ import { takeStates } from './waline'
 import { poGoes } from './pomail'
 import { phoneOf } from './mytasks'
 import { answerIPO } from './flows2'
+import { takeClientSaid } from './flows'
 
 export async function deliverIPO(ipoId: string): Promise<void> {
   keepFloors(ipoId)
@@ -81,7 +82,7 @@ export function watchPoAnswers() {
   if (watching) return
   watching = true
   /* (Dec 26) and what whoever looks them over did, and the ones asked who didn't get the job */
-  const go = () => { t = null; takeChecks(); takePoAnswers(); tellOthers(); takeStates() }
+  const go = () => { t = null; takeChecks(); takePoAnswers(); takeClientSaid(); tellOthers(); takeStates() }
   let t: ReturnType<typeof setTimeout> | null = setTimeout(go, 4200)
-  useStore.subscribe((st, prev) => { if ((st.ipos !== prev.ipos || st.notices !== prev.notices) && !t) t = setTimeout(go, 1200) })
+  useStore.subscribe((st, prev) => { if ((st.ipos !== prev.ipos || st.notices !== prev.notices || st.money !== prev.money) && !t) t = setTimeout(go, 1200) })
 }

@@ -495,109 +495,6 @@ export function SiteChangeForm({ jobId, by, meeting, onDone, onCancel }: { jobId
   )
 }
 
-/* ================= pricing and approving a change ================= */
-export function ChangeApproveModal({ id, level }: { id: string; level: number }) {
-  const s = useStore()
-  const m = s.money.find((x) => x.id === id)
-  const [amt, setAmt] = React.useState(() => String(m?.amount || m?.meta?.estimate || ''))
-  const [by, setBy] = React.useState('GC project manager')
-  const [how, setHow] = React.useState('Email')
-  if (!m || !m.meta) return null
-  const x = m.meta
-  const job = s.jobs[m.jobId]
-  const co = m.title.split(' · ')[0]
-  const approved = m.step >= 0
-  const at = approved ? 3 : x.sent ? 2 : 1
-  const ipo = s.ipos.find((p) => p.jobId === m.jobId && !p.extra)
-  const header = (
-    <div className="border-b border-line-2 px-7 pb-5 pt-6 pr-20 max-sm:px-4 max-sm:pb-4 max-sm:pr-14 max-sm:pt-4">
-      <div className="flex flex-wrap items-center gap-2 text-[0.84375rem] text-muted">
-        <button onClick={() => s.open({ t: 'job', id: m.jobId })} className="font-semibold text-ink-2 hover:text-brand-700">{job?.name}</button>
-        <span>·</span>
-        <Pill tone="vio" size="sm">Change order</Pill>
-      </div>
-      <h2 className={cn(WIN_TITLE, 'mt-1')}>{co} · {x.room} {x.surface.toLowerCase()}</h2>
-      <div className="mt-4"><MiniSteps steps={['Asked on site', 'Pricing', 'With the GC', 'Approved']} at={at} tone={approved ? 'ok' : 'info'} /></div>
-    </div>
-  )
-  return (
-    <Modal level={level} size="lg" onClose={s.close} header={header} title={co}>
-      <div className="grid grid-cols-[1fr_19.375rem] gap-8 max-md:grid-cols-1 max-md:gap-6">
-        <div className="min-w-0">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-wash px-4 py-3">
-              <div className="text-[0.78125rem] font-semibold text-muted">Planned</div>
-              <div className="mt-0.5 text-[0.9375rem] font-semibold text-ink">{x.from}</div>
-            </div>
-            <div className="rounded-xl bg-brand-50 px-4 py-3">
-              <div className="text-[0.78125rem] font-semibold text-brand-700">Asked by the {x.by.toLowerCase()}</div>
-              <div className="mt-0.5 text-[0.9375rem] font-semibold text-ink">{x.to}</div>
-            </div>
-          </div>
-          <div className="mt-6 text-[0.84375rem] font-semibold text-muted">{approved ? 'What the approval changed' : 'When it’s approved'}</div>
-          <div className="mt-2.5 flex flex-col divide-y divide-line-2 rounded-2xl border border-line">
-            {[
-              { i: <Receipt className="h-4 w-4" />, t: 'Billing', d: `${co} becomes billable · ${fmtMoney(m.amount || x.estimate || 0)}` },
-              { i: <HardHat className="h-4 w-4" />, t: 'Crew', d: `The do-not-start lifts; the crew’s instruction becomes “${x.to}”` },
-              ...(x.doIPO && ipo ? [{ i: <FileText className="h-4 w-4" />, t: 'Installer PO', d: `${ipo.id} change sent to ${PEOPLE[ipo.crew].name}: ${x.ipoQty}` }] : []),
-              ...(x.doTile && x.tileSF > 0 ? [{ i: <Package className="h-4 w-4" />, t: 'Tile', d: `About ${x.tileSF} SF more ${x.tileTag} plus waste · ${tileOf(m.jobId, x.tileTag)?.suppliedBy === 'GC' ? 'the GC is asked to order it' : 'we order it'}` }] : []),
-            ].map((r) => (
-              <div key={r.t} className="flex items-start gap-3 px-4 py-3">
-                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">{r.i}</span>
-                <div className="min-w-0">
-                  <div className="text-[0.875rem] font-semibold text-ink">{r.t}</div>
-                  <div className="text-[0.8125rem] text-muted">{r.d}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-6 text-[0.84375rem] font-semibold text-muted">Log</div>
-          <div className="mt-2 flex flex-col">
-            {[...m.log].reverse().map((l, k) => (
-              <div key={k} className="flex gap-3 border-b border-line-2 py-2.5 last:border-0">
-                <Avatar who={l.who} size={24} />
-                <div>
-                  <div className="text-[0.875rem] text-ink">{l.text}</div>
-                  <div className="text-[0.78125rem] text-muted">{PEOPLE[l.who].name} · {l.date}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="flex flex-col gap-3 self-start rounded-2xl border border-line bg-wash/60 p-4 max-md:order-first max-md:self-stretch">
-          <div className="text-[0.84375rem] font-semibold text-muted">Next step</div>
-          {approved ? (
-            <div className="flex items-center gap-2 text-[0.90625rem] font-semibold text-ok-600"><CheckCircle2 className="h-5 w-5" />Approved · billable</div>
-          ) : !x.sent ? (
-            <>
-              <Field label="Price for the GC" hint={`Estimate: ${fmtMoney(x.estimate || 0)}. Labor, tile handling and setting materials`}>
-                <TextInput value={amt} onChange={(e) => setAmt(e.target.value)} placeholder="$0" />
-              </Field>
-              <Button full variant="primary" icon={<Send className="h-[1.125rem] w-[1.125rem]" />} disabled={!Number(amt.replace(/[^0-9]/g, ''))} onClick={() => sendCO(id, Number(amt.replace(/[^0-9]/g, '')))}>Send {co} to the GC</Button>
-            </>
-          ) : (
-            <>
-              <div className="text-[0.875rem] text-ink-2">Waiting on the GC · {fmtMoney(m.amount || 0)}</div>
-              <Field label="Approved by">
-                <div className="flex flex-wrap gap-2">
-                  {['GC project manager', 'Owner’s rep', 'Homeowner'].map((v) => <Chip key={v} on={by === v} onClick={() => setBy(v)} className="h-9 px-3 text-[0.8125rem]">{v}</Chip>)}
-                </div>
-              </Field>
-              <Field label="How">
-                <div className="flex flex-wrap gap-2">
-                  {['Email', 'Signed CO', 'Verbal'].map((v) => <Chip key={v} on={how === v} onClick={() => setHow(v)} className="h-9 px-3 text-[0.8125rem]">{v}</Chip>)}
-                </div>
-              </Field>
-              <Button full variant="primary" icon={<Check className="h-[1.125rem] w-[1.125rem]" strokeWidth={2.6} />} onClick={() => approveChange(id, { by, how })}>Record approval</Button>
-              {how === 'Verbal' && <div className="text-[0.78125rem] text-warn-700">A follow-up to get it in writing is created too.</div>}
-            </>
-          )}
-        </div>
-      </div>
-    </Modal>
-  )
-}
-
 /* ================= designer meeting ================= */
 export function MeetingModal({ taskId, jobId: jid, kind, level }: { taskId?: string; jobId?: string; kind?: 'walk'; level: number }) {
   const s = useStore()
@@ -709,7 +606,6 @@ export function openRoom(jobId: string, room: string, view: 'surfaces' | 'log' |
 /* tiny helper used by rooms and the overview */
 export function openChangeFor(jobId: string, co: string) {
   const s = useStore.getState()
-  if (co === 'CO-004' && jobId === '119') return s.open({ t: 'co004' })
   const m = s.money.find((x) => x.jobId === jobId && x.kind === 'change' && x.title.startsWith(co))
   if (m) s.open({ t: 'coapprove', id: m.id })
 }

@@ -23,7 +23,7 @@ import { phoneShown } from './wachat'
 const S = () => useStore.getState()
 const ten = (p?: string) => (p || '').replace(/\D/g, '').slice(-10)
 /** what it's about, to put down that he has it */
-export type OwnMark = { t: 'check' | 'po'; id: string; /** and whose, on which job: made before it's sent, it's looked at again then */ jobId?: string; crew?: PersonKey } | { t: 'ask'; id: string; crew: PersonKey } | { t: 'day'; day: string; ids: string[] } | { t: 'job'; jobId: string; entry: string } | { t: 'chat'; id: string; p: string } | /** (Dec 31) asked for this week's bill */ { t: 'bill'; crew: PersonKey }
+export type OwnMark = { t: 'check' | 'po'; id: string; /** and whose, on which job: made before it's sent, it's looked at again then */ jobId?: string; crew?: PersonKey } | { t: 'ask'; id: string; crew: PersonKey } | { t: 'day'; day: string; ids: string[] } | { t: 'job'; jobId: string; entry: string } | { t: 'chat'; id: string; p: string } | /** (Dec 31) asked for this week's bill */ { t: 'bill'; crew: PersonKey } | /** a builder's own page, or one project's */ { t: 'page'; client?: string; job?: string }
 export type OwnMsg = { name: string; phone: string; text: string; mark?: OwnMark }
 /** WhatsApp goes by hand (lib/wahand): the way it is, unless another number was connected to Tile OS on purpose */
 export const handNow = () => byHand(S().rules)
@@ -37,7 +37,7 @@ export function ownLink(m: Pick<OwnMsg, 'phone' | 'text'>): string {
 /** the same, in Messages (a phone): his number and the words in it */
 export const textLink = (m: Pick<OwnMsg, 'phone' | 'text'>) => `sms:+1${ten(m.phone)}${/iphone|ipad|mac/i.test(typeof navigator === 'undefined' ? '' : navigator.userAgent) ? '&' : '?'}body=${encodeURIComponent(m.text)}`
 const onPhone = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
-const keyOf = (k: OwnMark) => (k.t === 'job' ? `job|${k.jobId}|${k.entry}` : k.t === 'chat' ? `chat|${k.id}|${k.p}` : k.t === 'ask' ? `ask|${k.id}|${k.crew}` : k.t === 'day' ? `day|${k.day}` : k.t === 'bill' ? `bill|${k.crew}` : `${k.t}|${k.id}`)
+const keyOf = (k: OwnMark) => (k.t === 'job' ? `job|${k.jobId}|${k.entry}` : k.t === 'chat' ? `chat|${k.id}|${k.p}` : k.t === 'ask' ? `ask|${k.id}|${k.crew}` : k.t === 'day' ? `day|${k.day}` : k.t === 'bill' ? `bill|${k.crew}` : k.t === 'page' ? `page|${k.client || k.job}` : `${k.t}|${k.id}`)
 /** his chat was opened by the press itself: whatever sends the rest of it (the email) asks here, once, and doesn't open it again */
 const opened = new Set<string>()
 export const wasOpened = (k: OwnMark): boolean => opened.delete(keyOf(k))
@@ -57,6 +57,7 @@ function put(m: OwnMsg, texted?: boolean, quiet?: boolean) {
     else if (k.t === 'chat') { const t = s.chat.find((x) => x.id === k.id)?.to?.find((x) => x.p === k.p); if (t) { t.mine = new Date().toISOString(); delete t.why; delete t.own } }
     else if (k.t === 'ask') { const o = s.asks.find((x) => x.id === k.id)?.list.find((x) => x.crew === k.crew); if (o) delete o.missed }
     else if (k.t === 'bill') s.rules.billAsked = { ...(s.rules.billAsked || {}), [k.crew]: new Date().toISOString() }
+    else if (k.t === 'page') { const was = k.client ? s.clients[k.client] : s.jobs[k.job || '']; if (was) was.linked = { to: m.name, at: new Date().toISOString() } }
     else if (k.t === 'day') sentDay(s, k.day, k.ids, m.name, [texted ? 'text' : 'WhatsApp'])
     else {
       const p = s.ipos.find((x) => x.id === k.id), c = k.t === 'check' ? p?.check : undefined

@@ -4,7 +4,7 @@ import { areaParts } from "./estheads";
 export type Line = { item: string; qty: string; amount: number; itemId?: string; n?: number; rate?: number; room?: string; floor?: string; note?: string; about?: string; /** (Dec 31) part of the job, with no pay of its own (metals) */ free?: boolean };
 /** (Dec 28, 19:19, Jacob: "it says check the PO, opens up a 404 message") what the published site answers when it has the
  *  PO pages this code makes links to (routes/p/$token, "ready"). An older one doesn't: a link to it would open a 404 */
-export const PAGES = "tileos-pages 5";
+export const PAGES = "tileos-pages 6";
 /** a line said by itself: "Floor tile, Laundry room" */
 export const named = (l: Pick<Line, "item" | "room">) => (l.room ? `${l.item}, ${l.room}` : l.item);
 

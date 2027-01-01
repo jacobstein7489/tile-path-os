@@ -90,7 +90,6 @@ export function runTaskAction(t: Task) {
     case 'catchup': return s.open({ t: 'catchup', id: t.jobId })
     case 'followup': return s.open({ t: 'followup', jobId: t.jobId })
     case 'drain': return s.open({ t: 'drain' })
-    case 'co004': return s.open({ t: 'co004' })
     case 'thinset': return s.open({ t: 'thinset' })
     case 'qty114': return s.open({ t: 'qty', jobId: '114', tag: 'T-04' })
     case 'po530': return s.open({ t: 'newpo', jobId: '530' })
@@ -546,57 +545,6 @@ export function resolveDrain(i: number) {
     }
     addHist(s, '119', { who: me(), kind: 'decision', title: `Drain answer: ${DRAIN_ANSWERS[i].a}`, detail: DRAIN_ANSWERS[i].b })
   }, i === 0 ? 'Master shower floor is ready. The crew sees it now' : 'Saved. It stays blocked until Tuesday')
-  S().close()
-}
-
-export function approveCO004(o: { by: string; how: string }) {
-  S().commit((s) => {
-    const room = s.rooms['119'].find((r) => r.name === 'Boys Bath')!
-    const sf = room.surfaces.find((x) => x.name === 'Main walls')!
-    sf.state = 'ready'
-    sf.reason = undefined
-    sf.pending = undefined
-    if (sf.sf) {
-      const done = (sf.sf * surfacePct(sf)) / 100
-      sf.sf += 96
-      sf.pct = Math.round((done / sf.sf) * 100)
-    }
-    sf.height = `Full height (CO-004 approved ${NOW})`
-    const ipo = s.ipos.find((p) => p.id === 'IPO-119')
-    const ch = ipo?.changes.find((c) => c.co === 'CO-004')
-    if (ipo && ch) {
-      ch.status = 'sent'
-      ipo.log.push(L(me(), 'CO-004 change sent to Philip · +96 SF wall tile'))
-      newTask(s, { jobId: '119', title: 'Philip to accept the PO change · CO-004', type: 'Changes', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: 'Philip', followUp: 'Tomorrow', tone: 'info', where: 'IPO-119 · +96 SF wall tile', action: { label: 'Mark accepted', kind: 'ipo:IPO-119:CO-004' } })
-    }
-    recalc(s, '119')
-    sf.decided = [...(sf.decided || []), `Full height · CO-004 approved by ${o.by} (${o.how.toLowerCase()})`]
-    const m = s.money.find((x) => x.id === 'co119')
-    if (m) {
-      m.step = 0
-      m.state = 'todo'
-      m.due = 'Approved today'
-      m.dueTone = undefined
-      m.note = `Approved by ${o.by} (${o.how.toLowerCase()}). Bills with the next progress bill.`
-      m.action = 'Add to next bill'
-      m.log.push(L(me(), `Approved by ${o.by} · ${o.how.toLowerCase()}`))
-    }
-    const c = s.checks.find((x) => x.jobId === '119' && x.tag === 'T-06')
-    if (c) {
-      c.measured += 86
-      c.note = 'CO-004 added 96 SF with waste · GC asked to order it'
-    }
-    const bk = s.bookings.find((b) => b.id === 'bk4')
-    if (bk) bk.end = shiftISO('2026-10-12')
-    s.jobs['119'].keyDate = { label: 'Finish', value: shiftText('Oct 12') }
-    setIssues(s, '119', (iss) => iss.filter((x) => !/CO-004/.test(x.text)).concat([{ tone: 'warn', text: 'GC to order 96 SF more T-06 (CO-004)' }]))
-    closeTasks(s, ['t-co004'], 'Approved')
-    newTask(s, { jobId: '119', title: 'GC to order 96 SF more T-06 for CO-004', type: 'Materials', owner: 'office', for: ['office'], watch: ['materials'], state: 'waiting', waitingOn: 'GC', followUp: 'Wed', tone: 'warn', blocks: 'Boys bath walls above 3 ft', where: 'Boys Bath · main walls' })
-    newTask(s, { jobId: '119', title: 'Bill CO-004 · boys bath full height', type: 'Money', owner: 'accounting', for: ['accounting'], state: 'now', due: 'With the October bill', tone: 'info', where: '$6,850', action: { label: 'Add to next bill', kind: 'money:co119' } })
-    if (o.how === 'Verbal') newTask(s, { jobId: '119', title: 'Get CO-004 approval in writing', type: 'Changes', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: 'GC', followUp: 'Wed', tone: 'warn', where: 'Verbal approval on file' })
-    addHist(s, '119', { who: me(), kind: 'change', title: `CO-004 approved by ${o.by} (${o.how.toLowerCase()})`, from: '3 ft', to: 'Full height', detail: 'Scope, tile, Philip’s PO, schedule, crew and billing updated together' })
-    s.notices.unshift({ id: 'nc' + Date.now(), jobId: '119', text: 'CO-004 approved · crew instruction changed to full height', by: me(), when: 'Just now', kind: 'change', unread: true, open: { t: 'job', id: '119', tab: 'money' } })
-  }, 'CO-004 approved · 6 departments updated')
   S().close()
 }
 
@@ -1948,7 +1896,8 @@ export function siteChange(o: SiteChangeInput) {
     const j = s.jobs[o.jobId]
     const sf = s.rooms[o.jobId]?.find((r) => r.name === o.room)?.surfaces.find((x) => x.name === o.surface)
     const id = 'co-' + co.toLowerCase() + '-' + o.jobId
-    const estimate = Math.max(450, Math.round((Math.abs(o.sfDelta) * 68 + o.tileSF * 6) / 10) * 10)
+    /* about what it comes to: our own price for that work (Items), by how much more there is. Nothing to go by: nothing said */
+    const ours = s.items.find((i) => i.id === (/floor/i.test(o.surface) ? 'i-floor' : 'i-wall'))?.price, estimate = o.sfDelta > 0 && ours ? Math.round((o.sfDelta * ours) / 10) * 10 : undefined
     s.money.unshift({
       id, jobId: o.jobId, kind: 'change', title: `${co} · ${o.room} ${o.surface.toLowerCase()} · ${o.label.toLowerCase()} ${o.to.toLowerCase()}`,
       amount: null, step: -1, state: 'upcoming', due: 'Being priced', note: `${o.label}: ${o.from} → ${o.to}. ${o.meeting ? 'Decided at the design meeting' : 'Asked on site'} by the ${o.by.toLowerCase()}. Billable the moment the approval is recorded.`,
@@ -1982,22 +1931,28 @@ export function siteChange(o: SiteChangeInput) {
   }, `${co} started. Estimator, crew hold, installer PO and tile are all lined up`, o.meeting ? { sub: 'The estimator prices it, then it goes to the client for the OK. The tile and the installer’s PO follow.' } : undefined)
   return co
 }
-export function sendCO(id: string, amount: number) {
+/** priced, and sent to the client. again: he has it, and the price or the work changed since */
+export function sendCO(id: string, amount: number, o: { to?: string } = {}) {
+  const job = S().jobs[S().money.find((x) => x.id === id)?.jobId || ''], who = S().clients[job?.clientId || '']?.name || job?.client || 'the client'
   S().commit((s) => {
     const m = s.money.find((x) => x.id === id)
     if (!m || !m.meta) return
+    const again = !!m.meta.sent
     m.amount = amount
     m.meta.sent = true
+    delete m.said
     m.due = 'Waiting on GC approval'
-    m.log.push(L(me(), `Priced at ${fmtMoney(amount)} · sent to the GC`))
+    m.log.push(L(me(), `Priced at ${fmtMoney(amount)}, sent ${again ? 'again ' : ''}to ${o.to || who}`))
     const co = m.title.split(' · ')[0]
-    closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'co:' + id && t.owner === 'estimator').map((t) => t.id), 'Priced and sent')
-    newTask(s, { jobId: m.jobId, title: `${co} waiting on the GC`, type: 'Changes', owner: 'ys', for: ['owner', 'pm'], watch: ['estimator', 'accounting', 'site'], state: 'waiting', waitingOn: 'GC', followUp: 'Wed', tone: 'warn', blocks: `${m.meta.room} ${m.meta.surface.toLowerCase()}`, where: `${m.meta.room} · ${m.meta.surface}`, detail: `${m.meta.label}: ${m.meta.from} → ${m.meta.to}. Priced at ${fmtMoney(amount)}.`, action: { label: 'Record approval', kind: 'co:' + id } })
+    closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'co:' + id).map((t) => t.id), 'Priced and sent')
+    newTask(s, { jobId: m.jobId, title: `${who} to approve ${co}`, type: 'Changes', owner: 'ys', for: ['owner', 'pm'], watch: ['estimator', 'accounting', 'site'], state: 'waiting', waitingOn: who, followUp: md(workday(addDays(TODAY, 2))), tone: 'warn', blocks: `${m.meta.room} ${m.meta.surface.toLowerCase()}`, where: `${m.meta.room} · ${m.meta.surface.toLowerCase()}`, detail: `${m.meta.label}: ${m.meta.from} to ${m.meta.to}. Priced at ${fmtMoney(amount)}.`, action: { label: 'Open', kind: 'co:' + id } })
     setIssues(s, m.jobId, (iss) => iss.map((i) => (i.text.startsWith(co) ? { ...i, text: `${co} waiting on GC approval` } : i)))
-    addHist(s, m.jobId, { who: me(), kind: 'change', title: `${co} priced and sent to the GC · ${fmtMoney(amount)}` })
-  }, 'Sent to the GC. It comes back Wednesday by itself')
+    addHist(s, m.jobId, { who: me(), kind: 'change', title: `${co} priced and sent to ${who} · ${fmtMoney(amount)}` })
+  }, `Sent to ${o.to || who}`, { sub: 'Their answer comes back here by itself.' })
 }
-export function approveChange(id: string, o: { by: string; how: string }) {
+/** his yes. byLink: he gave it on his own page (lib/client.server): nothing pops up, and the office heard it already */
+export function approveChange(id: string, o: { by: string; how: string; byLink?: boolean }) {
+  const meNow = me(), who: PersonKey = o.byLink ? 'system' : meNow
   S().commit((s) => {
     const m = s.money.find((x) => x.id === id)
     if (!m || !m.meta) return
@@ -2007,10 +1962,11 @@ export function approveChange(id: string, o: { by: string; how: string }) {
     m.amount = amount
     m.step = 0
     m.state = 'todo'
-    m.due = 'Approved today'
+    m.due = `Approved ${NOW}`
     m.action = 'Add to next bill'
     m.note = `Approved by ${o.by} (${o.how.toLowerCase()}). Bills with the next progress bill.`
-    m.log.push(L(me(), `Approved by ${o.by} · ${o.how.toLowerCase()}`))
+    m.log.push(L(who, `Approved by ${o.by}, ${o.how.toLowerCase()}`))
+    if (m.said) m.said.taken = true
     const sf = s.rooms[m.jobId]?.find((r) => r.name === x.room)?.surfaces.find((y) => y.name === x.surface)
     if (sf) {
       if (x.label === 'Height') sf.height = x.to
@@ -2056,10 +2012,29 @@ export function approveChange(id: string, o: { by: string; how: string }) {
     setIssues(s, m.jobId, (iss) => iss.filter((i) => !i.text.startsWith(co)).concat(tileLine ? [{ tone: 'warn', text: gcTile ? `GC to order ${tileLine} (${co})` : `${tileLine} to order (${co})` }] : []))
     newTask(s, { jobId: m.jobId, title: `Bill ${co} · ${x.room} ${x.surface.toLowerCase()}`, type: 'Money', owner: 'accounting', for: ['accounting'], state: 'now', due: 'With the next bill', tone: 'info', where: fmtMoney(amount), action: { label: 'Add to next bill', kind: 'money:' + id } })
     if (o.how === 'Verbal') newTask(s, { jobId: m.jobId, title: `Get ${co} approval in writing`, type: 'Changes', owner: 'ys', for: ['owner', 'pm'], state: 'waiting', waitingOn: 'GC', followUp: 'Wed', tone: 'warn', where: 'Verbal approval on file' })
-    addHist(s, m.jobId, { who: me(), kind: 'change', title: `${co} approved by ${o.by} (${o.how.toLowerCase()})`, from: x.from, to: x.to, detail: `Billable · crew instruction changed${ch ? ' · installer PO change sent' : ''}${tileLine ? ' · ' + tileLine + ' requested' : ''}` })
-    s.notices.unshift({ id: 'nca' + Date.now(), jobId: m.jobId, text: `${co} approved · crew instruction changed`, by: me(), when: 'Just now', kind: 'change', unread: true, open: { t: 'money', id: m.id } })
-  }, 'Approved. Billing, the crew, the installer PO and the tile are updated')
-  S().close()
+    addHist(s, m.jobId, { who, kind: 'change', title: `${co} approved by ${o.by} (${o.how.toLowerCase()})`, from: x.from, to: x.to, detail: `Billable · crew instruction changed${ch ? ' · installer PO change sent' : ''}${tileLine ? ' · ' + tileLine + ' requested' : ''}` })
+    if (!o.byLink) s.notices.unshift({ id: 'nca' + Date.now(), jobId: m.jobId, text: `${co} approved · crew instruction changed`, by: meNow, when: 'Just now', kind: 'change', unread: true, open: { t: 'money', id: m.id } })
+  }, o.byLink ? undefined : `${S().money.find((x) => x.id === id)?.title.split(' · ')[0] || 'The change'} is approved`, o.byLink ? { undo: false } : { sub: 'The next bill, the crew, the installer’s PO and the tile follow.' })
+}
+/** (Dec 31) what the builders said on their own pages (lib/client.server), to their change orders: a yes does everything a yes here does; a not
+ *  yet is a to-do, with why. Once each */
+export function takeClientSaid() {
+  const s0 = S()
+  if (!['owner', 'pm', 'office'].includes(s0.role)) return
+  const said = s0.money.filter((m) => m.kind === 'change' && m.said && !m.said.taken && m.step < 0 && m.meta)
+  said.filter((m) => m.said!.ok).forEach((m) => approveChange(m.id, { by: m.said!.by || s0.jobs[m.jobId]?.client || 'the client', how: 'On their page', byLink: true }))
+  const no = said.filter((m) => !m.said!.ok).map((m) => m.id)
+  if (no.length) S().commit((s) => {
+    s.money.filter((m) => no.includes(m.id) && m.said && !m.said.taken).forEach((m) => {
+      const co = m.title.split(' · ')[0], j = s.jobs[m.jobId], who = s.clients[j?.clientId || '']?.name || j?.client || 'The client'
+      m.said!.taken = true
+      m.due = 'They said not yet'
+      m.log.push(L('system', `${who} said not yet${m.said!.why ? `: “${m.said!.why}”` : ''}`))
+      closeTasks(s, s.tasks.filter((t) => t.action?.kind === 'co:' + m.id).map((t) => t.id), 'They said not yet')
+      newTask(s, { jobId: m.jobId, title: `${who} said not yet to ${co}`, type: 'Changes', owner: 'ys', for: ['owner', 'pm'], watch: ['estimator'], state: 'now', due: 'Today', dueTone: 'warn', tone: 'warn', where: m.said!.why || fmtMoney(m.amount || 0), action: { label: 'Open', kind: 'co:' + m.id } })
+      addHist(s, m.jobId, { who: 'system', kind: 'change', title: `${who} said not yet to ${co}`, detail: m.said!.why })
+    })
+  }, undefined, { undo: false })
 }
 export function acceptIPOChange(ipoId: string, co: string, taskId?: string) {
   S().commit((s) => {
