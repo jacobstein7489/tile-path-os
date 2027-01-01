@@ -1,24 +1,23 @@
 /* Schedule: what's ahead, on the whole screen (Dec 31, 12:48, Jacob: "why this calendar so small… we can make this even simpler, clean. This
- * should be my forecast kind of schedule of upcoming jobs"). Two views of the same jobs, both from this week on:
- *   Forecast: a line a job, its weeks across (forecast.tsx).
- *   Calendar: five weeks from this one (it was the month: on the 31st that's all gone by). A job is one bar, to the day it ends, an
- *     installer's jobs together in his color, in the same order every week. Every job is there, no "+11 more". Tap a bar: its installer and its dates, the same small window as the
- *     forecast's. Tap a day: who was where that day (crewday.tsx).
+ * should be my forecast kind of schedule of upcoming jobs"; Jan 1, 11:48: "it's still too much… it's too much for the eye"). Two views of the
+ * same jobs, both from this week on:
+ *   Forecast: a line a job, when in words, and one thin bar (forecast.tsx).
+ *   Calendar: five weeks from this one, with only what starts and what ends, each on its day. Tap one: its installer and its dates, the same
+ *     small window as the forecast's. Tap a day: who was where that day (crewday.tsx).
  * (The week with a row for each installer, and the "Ready to book" list beside it, went: both are in the forecast.) */
 import * as React from 'react'
-import { ChevronRight, PauseCircle } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { Avatar, Button, Segmented } from '@/tileos/components/ui/core'
-import { Tip, Modal } from '@/tileos/components/ui/overlay'
+import { Modal } from '@/tileos/components/ui/overlay'
 import { Page, DateStep, STICKY_HEAD } from '@/tileos/components/ui/page'
+import { FitLine } from '@/tileos/components/ui/fit'
 import { cn } from '@/tileos/lib/utils'
 import { PEOPLE, CREWS, type PersonKey } from '@/tileos/data/model'
 import { rowsOf } from './upcoming'
 import { TODAY, MONDAY, addDays, md } from '@/tileos/lib/today'
 import { usePhone } from '@/tileos/lib/phone'
-import { peopleOn } from './crewsaid'
-import { crewColor, oneCrew } from './crewlook'
-import { AheadList, DatesPop, Forecast, barFill, daysWords, mondayOf, planColor, planWords, shownEnd, usePlans, type Plan } from './forecast'
+import { oneCrew } from './crewlook'
+import { AheadList, DatesPop, Forecast, canPlan, mondayOf, usePlans, type Plan } from './forecast'
 
 type View = 'ahead' | 'cal'
 const fmt = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', o)
@@ -44,18 +43,29 @@ export function GamePlanPage() {
   )
 }
 
-/* ================= the calendar ================= */
+/* ================= the calendar =================
+ * (Jan 1, 11:48, Jacob: "too much for the eye") Only the two days that matter of a job: the one it starts and the one it ends, each on its day.
+ * What's going on in between is the forecast's. A start is the dark green, an end the light one; not sure yet, only its outline */
 const CAL_WEEKS = 5
-type Bar = { key: string; id: string; crew?: PersonKey; start: string; end: string; plan?: Plan }
-/** the days worked and gone by, and what's going and coming just as the forecast has it: one bar a job */
-function barsOf(s: Store, plans: Plan[]): Bar[] {
-  const one = oneCrew(s), now = plans.filter((p) => p.start).map((p): Bar => ({ key: p.id, id: p.id, crew: p.crew, start: p.guess ? addDays(p.start!, -1) : p.start!, end: shownEnd(p), plan: p })), from = new Map(now.map((b) => [b.id, b.start]))
-  const past = s.bookings.filter((b) => s.jobs[b.jobId] && b.end < TODAY && b.end < (from.get(b.jobId) || '9999')).map((b): Bar => ({ key: b.id, id: b.jobId, crew: one(b.crew as PersonKey), start: b.start, end: b.end }))
-  return [...past, ...now]
+type Mark = { key: string; id: string; day: string; starts: boolean; sure: boolean; crew?: PersonKey; plan?: Plan; note?: string }
+/** the days jobs start and end: what's planned, as the forecast has it, and the days worked and gone by */
+function marksOf(s: Store, plans: Plan[]): Mark[] {
+  const one = oneCrew(s), out: Mark[] = []
+  plans.forEach((p) => {
+    if (p.kind === 'hold' || p.kind === 'none') return
+    const x = { id: p.id, crew: p.crew, plan: p }, start = p.kind === 'coming' && p.late ? p.late : p.guess ? undefined : p.start
+    if (start) out.push({ ...x, key: `${p.id}-s`, day: start, starts: true, sure: !p.pending, note: p.what })
+    if (p.end && p.end !== start) out.push({ ...x, key: `${p.id}-e`, day: p.end, starts: false, sure: !p.about && !p.pending, note: p.what })
+  })
+  const from = new Map(plans.filter((p) => p.start).map((p) => [p.id, p.start!]))
+  s.bookings.filter((b) => s.jobs[b.jobId] && b.end < TODAY && b.end < (from.get(b.jobId) || '9999')).forEach((b) => {
+    const x = { id: b.jobId, crew: one(b.crew as PersonKey), sure: true, note: b.label === 'Return visit' ? 'Touch-ups' : undefined }
+    out.push({ ...x, key: `${b.id}-s`, day: b.start, starts: true }); if (b.end !== b.start) out.push({ ...x, key: `${b.id}-e`, day: b.end, starts: false })
+  })
+  return out.sort((a, b) => a.day.localeCompare(b.day) || Number(b.starts) - Number(a.starts) || (s.jobs[a.id]?.name || '').localeCompare(s.jobs[b.id]?.name || '', 'en', { numeric: true }))
 }
-/** an installer's jobs together, the soonest to end first; then the ones nobody's on; then what's on hold */
-const inOrder = (a: Bar, b: Bar) => Number(a.plan?.kind === 'hold') - Number(b.plan?.kind === 'hold') || Number(!a.crew) - Number(!b.crew) || (a.crew && b.crew ? PEOPLE[a.crew].short.localeCompare(PEOPLE[b.crew].short) : 0) || a.end.localeCompare(b.end) || a.key.localeCompare(b.key)
-const barSays = (b: Bar) => [b.crew ? PEOPLE[b.crew]?.short : '', b.plan ? planWords(b.plan) : daysWords(b.start, b.end)].filter(Boolean).join(', ')
+const markLook = (m: Pick<Mark, 'starts' | 'sure'>) => (m.starts ? (m.sure ? 'border-forest-700 bg-forest-700 text-[#f7f4ee]' : 'border-forest-700 bg-pure text-forest-800') : m.sure ? 'border-forest-100 bg-forest-100 text-forest-800' : 'border-forest-300 bg-pure text-forest-700')
+const markSays = (m: Mark) => `${m.starts ? (m.note ? m.note : 'Starts') : m.sure ? 'Ends' : 'Ends about then'}${m.starts && !m.sure ? ', not confirmed' : ''}`
 
 /** the height left for it under the page's head: when the weeks don't need all of it, they share it */
 function useRoom(ref: React.RefObject<HTMLElement | null>) {
@@ -68,60 +78,55 @@ function useRoom(ref: React.RefObject<HTMLElement | null>) {
   return h
 }
 function CalGrid({ first }: { first: string }) {
-  const s = useStore(), phone = usePhone(), plans = usePlans(), bars = barsOf(s, plans).sort(inOrder), box = React.useRef<HTMLElement>(null), room = useRoom(box), [open, setOpen] = React.useState('')
-  const rem = typeof window === 'undefined' ? 15 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 15, HEAD = Math.round(rem * 2.1), LANE = Math.round(rem * (phone ? 1.45 : 1.75))
-  const weeks = Array.from({ length: CAL_WEEKS }, (_, w) => {
-    const days = Array.from({ length: 7 }, (_, i) => addDays(first, w * 7 + i)), a = days[0], z = days[6]
-    return { days, lanes: bars.filter((b) => b.end >= a && b.start <= z).map((b) => ({ b, start: b.start < a ? a : b.start, end: b.end > z ? z : b.end })) }
-  })
-  const seen = weeks.flatMap((w) => w.lanes), inView = Array.from(new Set(seen.filter((x) => x.b.crew && x.b.plan?.kind !== 'hold').map((x) => x.b.crew!))), held = seen.some((x) => x.b.plan?.kind === 'hold')
+  const s = useStore(), phone = usePhone(), plans = usePlans(), can = canPlan(s), box = React.useRef<HTMLElement>(null), room = useRoom(box), [open, setOpen] = React.useState('')
+  const last = addDays(first, CAL_WEEKS * 7 - 1), marks = marksOf(s, plans).filter((m) => m.day >= first && m.day <= last), on = (d: string) => marks.filter((m) => m.day === d)
+  const weeks = Array.from({ length: CAL_WEEKS }, (_, w) => Array.from({ length: 7 }, (_, i) => addDays(first, w * 7 + i)))
+  /* a job pressed: its installer and its dates, the forecast's small window; gone by, or not his to plan: the job */
+  const press = (m: Mark, el: React.ReactElement<{ onClick?: () => void }>) => (m.plan && can ? <DatesPop key={m.key} p={m.plan} plans={plans} open={open === m.key} onOpenChange={(o) => setOpen(o ? m.key : '')} trigger={el} /> : React.cloneElement(el, { key: m.key, onClick: () => s.open({ t: 'job', id: m.id }) }))
+  const Swatch = ({ look, label }: { look: string; label: string }) => <span className="inline-flex items-center gap-2"><span className={cn('h-3 w-3 rounded-[0.25rem] border', look)} />{label}</span>
   return (
-    <section ref={box} className="flex min-w-0 flex-col overflow-clip rounded-[0.875rem] border border-line bg-pure" style={{ '--sheet-bg': 'var(--color-pure)', ...(phone ? {} : { minHeight: room || undefined }) } as React.CSSProperties} data-cal={first}>
-      {(inView.length > 0 || held) && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-line-2 px-4 py-2.5 text-[0.875rem] text-ink-2" data-crew-key>
-          {inView.map((c) => <span key={c} className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-[0.1875rem]" style={{ background: crewColor(c).bar }} />{PEOPLE[c]?.short || c}</span>)}
-          {held && <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-[0.1875rem] bg-[#c3c7cf]" />On hold</span>}
+    <div className="flex min-w-0 flex-col gap-3">
+      <section ref={box} className="flex min-w-0 flex-col overflow-clip rounded-[0.875rem] border border-line bg-pure" style={{ '--sheet-bg': 'var(--color-pure)', ...(phone ? {} : { minHeight: room || undefined }) } as React.CSSProperties} data-cal={first}>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 px-4 py-2.5 text-[0.875rem] text-ink-2" data-cal-key>
+          <Swatch look={markLook({ starts: true, sure: true })} label="Starts" /><Swatch look={markLook({ starts: false, sure: true })} label="Ends" />
+          {marks.some((m) => !m.sure) && <Swatch look="border-forest-500 bg-pure" label="Not sure yet" />}
         </div>
-      )}
-      <div className={cn('grid grid-cols-7 border-b border-line-2 bg-pure', STICKY_HEAD)}>
-        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => <div key={d} className={cn('py-2 text-center text-[0.875rem] font-semibold text-muted', i > 0 && 'border-l border-line-2')} data-cal-dow={d}>{d}</div>)}
-      </div>
-      {weeks.map(({ days, lanes }) => {
-        const a = days[0], z = days[6]
-        return (
-          <div key={a} className="relative flex-1 border-b border-line-2 last:border-0" style={{ minHeight: HEAD + Math.max(1, lanes.length) * LANE + 8 }} data-cal-week={a}>
-            <div className="absolute inset-0 grid grid-cols-7">
-              {days.map((d, i) => {
-                const n = peopleOn(s, d)
-                return (
-                  <div key={d} className={cn('relative min-w-0', i > 0 && 'border-l border-line-2', (i === 0 || i === 6) && 'bg-[rgba(28,27,24,.022)]')} data-cal-day={d}>
-                    {/* tap the day: who was where; how many people worked */}
-                    <button type="button" onClick={() => s.open({ t: 'crewday', day: d })} className="mx-1.5 mt-1 inline-flex min-w-0 items-center gap-1.5 rounded-full hover:text-brand-600 max-sm:mx-0.5" data-cal-crew={d}>
-                      <span className={cn('inline-flex h-6 min-w-6 items-center justify-center whitespace-nowrap rounded-full px-1 text-[0.875rem] font-semibold tnum', d === TODAY ? 'bg-brand-600 text-white' : d < TODAY ? 'text-faint' : 'text-ink-2')}>{Number(d.slice(8)) === 1 || d === first ? <><span className="max-sm:hidden">{fmt(d, { month: 'short' })}&nbsp;</span>{Number(d.slice(8))}</> : Number(d.slice(8))}</span>
-                      {n != null && <span className="truncate text-[0.8125rem] text-muted tnum max-lg:hidden" data-cal-people={n}>{n} {n === 1 ? 'person' : 'people'}</span>}
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-            {lanes.map(({ b, start, end }, li) => {
-              const si = days.indexOf(start), ei = days.indexOf(end), left = b.start < a || (!!b.plan?.guess && b.start <= a), right = b.end > z, key = b.key + a, name = s.jobs[b.id]?.name, p = b.plan, c = planColor(p || { kind: 'going', crew: b.crew }), hold = p?.kind === 'hold', fades = !!p && !right && (!p.end || p.about)
-              const bar = (
-                <button type="button" onClick={p ? undefined : () => s.open({ t: 'job', id: b.id })} data-cal-bar={b.id} aria-label={`${name}: ${barSays(b)}`}
-                  className={cn('absolute flex min-w-0 items-center gap-1.5 overflow-hidden px-2.5 text-left text-[0.875rem] font-semibold leading-none outline-none transition-[filter] hover:brightness-[.97] focus-visible:ring-2 focus-visible:ring-brand-300 max-sm:px-1 max-sm:text-[0.75rem]', left ? 'rounded-l-none' : 'rounded-l-md', right || fades ? 'rounded-r-none' : 'rounded-r-md')}
-                  style={{ color: c.text, ...barFill(c, { dashed: p?.pending, fades: fades ? 55 : 0, edge: !left }), left: `calc(${(si / 7) * 100}% + ${left ? 0 : 3}px)`, width: `calc(${((ei - si + 1) / 7) * 100}% - ${(left ? 0 : 3) + (right ? 0 : 3)}px)`, top: HEAD + li * LANE, height: LANE - 3 }}>
-                  {hold && <PauseCircle className="h-3.5 w-3.5 shrink-0" />}
-                  <span className="truncate">{name}</span>
-                  {b.crew && ei - si >= 2 && <span className="shrink-0 font-medium opacity-70 max-lg:hidden">{PEOPLE[b.crew].short}</span>}
-                  {right && <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 opacity-60" />}
+        <div className={cn('grid grid-cols-7 border-y border-line-2 bg-pure', STICKY_HEAD)}>
+          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d} className="py-2 text-center text-[0.875rem] font-semibold text-muted" data-cal-dow={d}>{d}</div>)}
+        </div>
+        {weeks.map((days) => (
+          <div key={days[0]} className="grid flex-1 grid-cols-7 border-b border-line-2 last:border-0" style={{ minHeight: phone ? '3.5rem' : '6rem' }} data-cal-week={days[0]}>
+            {days.map((d, i) => (
+              <div key={d} className={cn('flex min-w-0 flex-col gap-1 pb-1.5', i > 0 && !phone && 'border-l border-line-2', phone && 'items-center')} data-cal-day={d}>
+                {/* the day pressed: who was where */}
+                <button type="button" onClick={() => s.open({ t: 'crewday', day: d })} title="Who was where" className="mx-1.5 mt-1.5 inline-flex self-start rounded-full hover:bg-wash max-sm:mx-0 max-sm:self-center" data-cal-crew={d}>
+                  <span className={cn('inline-flex h-7 min-w-7 items-center justify-center whitespace-nowrap rounded-full px-1.5 text-[0.875rem] font-semibold tnum', d === TODAY ? 'bg-forest-700 text-white' : d < TODAY || i === 0 || i === 6 ? 'text-faint' : 'text-ink-2')}>{!phone && (Number(d.slice(8)) === 1 || d === first) ? `${fmt(d, { month: 'short' })} ${Number(d.slice(8))}` : Number(d.slice(8))}</span>
                 </button>
-              )
-              return p ? <DatesPop key={key} p={p} plans={plans} open={open === key} onOpenChange={(o) => setOpen(o ? key : '')} trigger={bar} /> : <Tip key={key} label={`${name}: ${barSays(b)}`}>{bar}</Tip>
-            })}
+                {phone ? on(d).length > 0 && <span className="flex flex-wrap justify-center gap-[0.1875rem] px-0.5" aria-hidden>{on(d).slice(0, 6).map((m) => <span key={m.key} className={cn('h-[0.4375rem] w-[0.4375rem] rounded-full border', markLook(m))} data-cal-dot={m.id} />)}</span>
+                  : on(d).map((m) => press(m, (
+                    <button type="button" aria-label={`${s.jobs[m.id]?.name}: ${markSays(m)} ${md(m.day)}`} className={cn('mx-1.5 flex min-w-0 items-center gap-1.5 rounded-[0.5rem] border px-1.5 py-1 text-left text-[0.875rem] font-medium leading-tight outline-none transition-[filter] hover:brightness-[.96] focus-visible:ring-2 focus-visible:ring-brand-300', markLook(m))} data-cal-mark={m.id} data-starts={m.starts || undefined} data-sure={m.sure || undefined}>
+                      {m.crew && <Avatar who={m.crew} size={20} className="max-xl:hidden" />}<span className="min-w-0 break-words">{s.jobs[m.id]?.name}{m.note ? `, ${m.note.toLowerCase()}` : ''}</span>
+                    </button>
+                  )))}
+              </div>
+            ))}
           </div>
-        )
-      })}
-    </section>
+        ))}
+      </section>
+      {/* a phone: the same, in words, day by day */}
+      {phone && marks.length > 0 && (
+        <section className="overflow-clip rounded-[0.875rem] border border-line bg-pure" data-cal-list>
+          {marks.map((m, i) => press(m, (
+            <button type="button" className={cn('row-hover flex min-h-[3.25rem] w-full min-w-0 items-center gap-3 px-4 py-2 text-left', i > 0 && 'border-t border-line-2')} data-cal-mark={m.id} data-starts={m.starts || undefined}>
+              <span className="w-[3.25rem] shrink-0 text-[0.9375rem] tnum text-ink-2">{i === 0 || marks[i - 1].day !== m.day ? md(m.day) : ''}</span>
+              <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full border', markLook(m))} aria-hidden />
+              <span className="min-w-0 flex-1"><FitLine text={s.jobs[m.id]?.name || ''} className="block text-[1rem] font-medium leading-tight text-ink" /><span className="block text-[0.875rem] leading-snug text-muted">{markSays(m)}</span></span>
+              {m.crew && <Avatar who={m.crew} size={26} />}
+            </button>
+          )))}
+        </section>
+      )}
+    </div>
   )
 }
 

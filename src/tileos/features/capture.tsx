@@ -96,7 +96,7 @@ function nowFor(s: Store): string {
   /* (Dec 31) the schedule: who's on each, and till when, in the same words as the page */
   const plans = new Map(plansOf(s).map((p) => [p.id, p]))
   const projects = jobs.slice(0, 80).map((j) => {
-    const st = startOf(s, j), p = plans.get(j.id), sched = p ? [p.crew ? `installer ${who(p.crew)}` : 'no installer yet', p.kind === 'hold' ? `on hold: ${p.job.hold?.reason || 'no reason said'}` : planWords(p)].join(', ') : ''
+    const st = startOf(s, j), p = plans.get(j.id), sched = p ? [p.crew ? `installer ${who(p.crew)}` : 'no installer yet', p.kind === 'hold' ? `on hold: ${p.job.hold?.reason || 'no reason said'}` : planWords(p, true)].join(', ') : ''
     let next: string[] = []
     try { next = stepsFor(s, j).filter((v) => v.state === 'now' || v.state === 'bad' || v.state === 'wait').slice(0, 4).map((v) => `${v.short || v.label} (${who(v.owner)}${v.due ? `, due ${md(v.due)}` : ''}${v.state === 'bad' ? ', a problem' : v.state === 'wait' ? `, waiting${v.waitsFor ? ` for ${v.waitsFor}` : ''}` : ''})`) } catch { /* no steps */ }
     return `- ${j.name}${j.client ? ` (client ${j.client})` : ''} · ${STAGE_LABEL[j.stage] || j.stage}${st ? `. Our crew starts ${md(st)}` : ''}${sched ? ` · schedule: ${sched}` : ''}${next.length ? ` · next: ${next.join('; ')}` : ''}`
