@@ -7,7 +7,7 @@
  * project's facts, its Billing — like the estimate in QuickBooks: whose, its number, its date, where it stands, its
  * lines, its total. */
 import * as React from 'react'
-import { ExternalLink, ChevronLeft, Building2, FolderPlus, FilePen, Ruler, Send } from 'lucide-react'
+import { ExternalLink, ChevronLeft, Building2, FolderPlus, FilePen, Ruler, Send, Clock } from 'lucide-react'
 import { useStore, type Store } from '@/tileos/store'
 import { REAL } from '@/tileos/lib/save'
 import { fmtMoney, type Job } from '@/tileos/data/model'
@@ -306,6 +306,7 @@ export function QbEstWindow({ id, ids, all: startAll, level }: { id: string; /**
             {job && <MenuItem icon={<Building2 className="h-4 w-4" />} onSelect={() => toJob(job.id)} data-qb-est-job>Open project</MenuItem>}
             {!own && now === 'approved' && makes && <MenuItem icon={<FolderPlus className="h-4 w-4" />} onSelect={() => move('job')} data-qb-est-start>Add to Projects</MenuItem>}
             {ours && <MenuItem icon={<Ruler className="h-4 w-4" />} onSelect={() => s.open({ t: 'estimate', id: ours.id, desk: true })} data-qb-est-ours>Open takeoff</MenuItem>}
+            {!!s.estLog?.[e.id]?.length && <MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => s.open({ t: 'estlog', id: e.id })} data-qb-est-changes>What changed</MenuItem>}
             <MenuItem icon={<ExternalLink className="h-4 w-4" />} onSelect={() => window.open(qbLink(e), '_blank', 'noopener')} data-qb-est-open>Open in QuickBooks</MenuItem>
           </Menu>
           {next}

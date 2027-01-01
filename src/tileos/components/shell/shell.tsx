@@ -420,7 +420,10 @@ export function TopBar() {
        floating over the list any more) */
     <header className="sticky top-[env(safe-area-inset-top,0)] z-20 flex h-14 items-center gap-2 border-b border-line bg-canvas px-4 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-[env(safe-area-inset-top,0px)] before:bg-canvas lg:hidden" data-phone-top>
       {/* (Dec 10) a small phone: a hair smaller, so the name is whole ("Set up projects") */}
-      <button onClick={() => go(homeOf(role))} aria-label="Home" className="font-display min-w-0 flex-1 truncate text-left text-[1.3125rem] font-bold tracking-[-0.015em] text-ink max-[24rem]:text-[1.1875rem]" data-phone-title>{title}</button>
+      <button onClick={() => go(homeOf(role))} aria-label="Home" className="font-display min-w-0 flex-1 truncate text-left text-[1.3125rem] font-bold tracking-[-0.015em] text-ink max-[24rem]:text-[1.1875rem]" data-phone-title>
+        {/* (Dec 31) a tablet held up has the page's own big name right under this: here it's ours, so it isn't said twice (the Inbox has no other) */}
+        {route.page === 'inbox' ? title : <><span className="sm:hidden">{title}</span><span className="inline-flex items-center gap-2.5 align-middle text-[1.125rem] max-sm:hidden"><Logo size={26} />Cobblestone</span></>}
+      </button>
       {/* Today has its search in the line with All jobs and Mine (it finds everything else too) — not up here as well. The
           Inbox has its own, right under this bar; (Dec 15) Leads, on its map: one search box on the screen, never two */}
       {!['today', 'tasks', 'inbox', 'leads'].includes(route.page) && (

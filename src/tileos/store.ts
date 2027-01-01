@@ -250,6 +250,8 @@ export interface Data {
   /** (Dec 27) an estimate in QuickBooks being changed here, by its id there: what's written so far, until it's put back
    *  there (features/estwrite) */
   estDrafts: Record<string, EstDraft>
+  /** (Dec 31) an estimate in QuickBooks, by its id: each time it was changed, by whom, and what (the newest first) */
+  estLog: Record<string, import('@/lib/estdiff').EstChange[]>
 }
 export type EstDraft = { lines: import('./features/estlist').WLine[]; /** the version of it this was started on */ sync: string; by: PersonKey; at: string }
 export type QbStand = {
@@ -437,6 +439,7 @@ export function initialData(): Data {
     bills: [],
     qbStand: {},
     estDrafts: {},
+    estLog: {},
   } as Data)
   ensureTiles(d)
   /* the last four weeks of finished work — so the team report has something to show (sample only) */
@@ -620,7 +623,7 @@ function healPunchDays(s: Data) {
     if (d) p.due = d
   })
 }
-export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'chat', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'asks', 'bills', 'qbStand', 'estDrafts']
+export const DATA_KEYS: (keyof Data)[] = ['jobs', 'clients', 'tiles', 'tasks', 'money', 'pos', 'mats', 'checks', 'bookings', 'ready', 'pricing', 'hist', 'rooms', 'notices', 'lost', 'punch', 'diary', 'ipos', 'prep', 'notes', 'items', 'estimates', 'designers', 'suppliers', 'rules', 'events', 'pay', 'team', 'access', 'shortages', 'trash', 'messages', 'chat', 'files', 'stepRecs', 'jobSteps', 'inactive', 'seen', 'ignored', 'crewDays', 'leads', 'asks', 'bills', 'qbStand', 'estDrafts', 'estLog']
 /** a clean start for testing: no projects, estimates, tasks or clients — the team, logins, items and settings stay */
 export function freshData(keep: Data): Data {
   const d = initialData()

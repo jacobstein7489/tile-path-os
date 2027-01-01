@@ -9,6 +9,7 @@ import type { Notice } from '@/tileos/data/work'
 import { PEOPLE, fmtMoney, type PersonKey } from '@/tileos/data/model'
 import { approvedFor, estStanding, fitOf, qbEstimatesCached, type QbEst } from './qbscope'
 import { scopeFor } from './qbauto'
+import { estMoves } from '@/lib/estdiff'
 
 type W = Pick<Store, 'notices'>
 /** an update for everyone, once (the same id from another app is the same update) */
@@ -30,6 +31,14 @@ export function morePO(s: Store, jobId: string, doc?: string) {
   newTask(s, { jobId, title: `Add the new estimate to ${PEOPLE[his.crew]?.short || 'his'}’s PO`, type: 'Schedule', owner: 'ys', for: ['owner', 'pm'], state: 'now', due: 'Today', tone: 'info', where: doc ? `Estimate #${doc}` : his.id, action: { label: 'Open', kind: `pomore:${jobId}` } })
 }
 
+/** (Dec 31) what changed in it, kept with it: who, when, each line before and now. Once, whoever's app sees it first. Whether there was anything */
+const KEEP = 12
+function keepChange(s: Store, was: QbEst, e: QbEst, who: PersonKey | 'system'): boolean {
+  const list = s.estLog?.[e.id] || [], unit = (item?: string) => s.items.find((i) => i.qb === item || i.name === item)?.unit || '', moves = estMoves(was, e, unit)
+  if (!moves.length || (list[0] && Math.abs(list[0].now - e.total) < 0.01 && JSON.stringify(list[0].moves) === JSON.stringify(moves))) return false
+  ;(s.estLog ||= {})[e.id] = [{ at: new Date().toISOString(), who, was: was.total, now: e.total, moves: moves.slice(0, 60) }, ...list].slice(0, KEEP)
+  return true
+}
 /** what's different in QuickBooks since this app last read it */
 export function qbNews(prev: QbEst[], next: QbEst[]) {
   const s0 = useStore.getState()
@@ -61,7 +70,8 @@ export function qbNews(prev: QbEst[], next: QbEst[]) {
         } else if (st === 'rejected') tell(s, lostId(e.id), `${job?.name || nameOf(e)} · estimate${no} was marked lost in QuickBooks`, { jobId: job?.id, kind: 'pricing' })
         return
       }
-      if (job) tell(s, `qbn-${e.id}-${Math.round(e.total * 100)}`, `${job.name} · estimate${no} was changed in QuickBooks`, { jobId: job.id, kind: 'pricing' })
+      keepChange(s, w, e, 'system')
+      if (job) tell(s, `qbn-${e.id}-${Math.round(e.total * 100)}`, `${job.name} · estimate${no} was changed in QuickBooks`, { jobId: job.id, kind: 'pricing', open: { t: 'estlog', id: e.id } })
     })
   }, undefined, { undo: false })
   if (['owner', 'pm'].includes(s0.role)) read.forEach((id) => void scopeFor(id, { quiet: true, again: true }))
@@ -70,17 +80,19 @@ export function qbNews(prev: QbEst[], next: QbEst[]) {
 /** (Dec 27) one just changed from here (features/estwrite): everyone sees it, once — and a yes that was changed changes
  *  what the job is for, when that was exactly its approved estimates */
 export function estChanged(was: QbEst | undefined, e: QbEst) {
-  if (!was || Math.abs(was.total - e.total) < 0.01) return
+  if (!was) return
+  const same = Math.abs(was.total - e.total) < 0.01
   useStore.getState().commit((s) => {
+    const me = meOf(s.role), no = e.doc ? ` #${e.doc}` : '', kept = keepChange(s, was, e, me), open = { t: 'estlog', id: e.id }
     const job = jobOf(s, e)
     const j = job && s.jobs[job.id]
-    if (!j) return
-    const me = meOf(s.role), no = e.doc ? ` #${e.doc}` : ''
-    tell(s, `qbn-${e.id}-${Math.round(e.total * 100)}`, `${j.name} · estimate${no} was changed`, { jobId: j.id, by: me, kind: 'pricing' })
+    if (!j || (same && !kept)) return
+    tell(s, `qbn-${e.id}-${same ? Date.now() : Math.round(e.total * 100)}`, `${j.name} · estimate${no} was changed`, { jobId: j.id, by: me, kind: 'pricing', open })
+    if (same) { addHist(s, j.id, { who: me, kind: 'pricing', title: `Estimate${no} changed, the same total`, ref: open }); return }
     if (estStanding(e) === 'approved') {
       const now = approvedFor(j, qbEstimatesCached() || []).reduce((n, x) => n + (x.id === e.id ? e.total : x.total), 0)
       if (j.contract && Math.abs(j.contract - (now - e.total + was.total)) < 1) j.contract = Math.round(now * 100) / 100
     }
-    addHist(s, j.id, { who: me, kind: 'pricing', title: `Estimate${no} changed · ${fmtMoney(was.total)} → ${fmtMoney(e.total)}` })
+    addHist(s, j.id, { who: me, kind: 'pricing', title: `Estimate${no} changed · ${fmtMoney(was.total)} → ${fmtMoney(e.total)}`, ref: open })
   }, undefined, { undo: false })
 }

@@ -82,6 +82,7 @@ import { MyNameModal } from '@/tileos/features/myname'
 import { JobContactModal } from '@/tileos/features/jobcontacts'
 import { FlowPage } from '@/tileos/features/flow-map'
 import { SettingsPage, AddPersonModal, InviteModal } from '@/tileos/features/settings'
+import { EstLogModal } from '@/tileos/features/estchanges'
 import { CrewView } from '@/tileos/features/crew'
 import { PayPage, PayWeekModal } from '@/tileos/features/pay-page'
 import { BillNewModal, BillPageModal, CrewBillModal } from '@/tileos/features/crewbill-ui'
@@ -159,6 +160,7 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'estimate': return <EstimateModal key={m.desk ? 'desk' : 'est'} id={m.id} desk={m.desk} level={level} />
     case 'estwrite': return <EstWriteModal key={m.est || m.qb} est={m.est} qb={m.qb} ids={m.ids} cut={m.cut} level={level} />
     case 'estmail': return <EstMailModal id={m.id} level={level} />
+    case 'estlog': return <EstLogModal id={m.id} level={level} />
     case 'qbnone': return <EstNoneModal id={m.id} name={m.name} of={m.of} level={level} />
     case 'aiplans': return <AiPlansModal estId={m.estId} level={level} />
     case 'task': {
