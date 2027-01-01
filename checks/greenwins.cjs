@@ -1,4 +1,4 @@
-/* (Dec 29) the last three windows in the look of the PO: an installer's week, a job's weekly bill, today's route. Every number adds up, every state says what to do,
+/* (Dec 29) the last three windows in the look of the PO: an installer's bill, a job's weekly bill, today's route. Every number adds up, every state says what to do,
  * nothing runs off or is cut short, on a computer and a phone */
 const { start, open, openWin, st, shot, is, done, APP } = require('./lib.cjs')
 const $n = (t) => Number(String(t || '').replace(/−/g, '-').replace(/[^\d.-]/g, '')) || 0
@@ -17,34 +17,24 @@ const $n = (t) => Number(String(t || '').replace(/−/g, '-').replace(/[^\d.-]/g
       is(T(`${what}: nothing runs off, nothing cut`), r, { out: [], cut: [], dots: false, arrows: false })
     }
     const lined = async (what, sel) => is(T(`${what}: the amounts end on one line`), await win.locator(sel).evaluateAll((l) => { const x = l.filter((e) => e.offsetParent).map((e) => Math.round(e.getBoundingClientRect().right)); return x.length ? Math.max(...x) - Math.min(...x) <= 1 : 'none' }), true)
-    /* ============ an installer's week ============ */
+    /* ============ an installer's bill ============ (Dec 31: his week is the bill he sent; checks/crewbill has the going back and forth) */
     await st(p, (s) => s.go({ page: 'pay' })); await p.waitForTimeout(500)
-    const row = (crew, key) => p.evaluate(async ({ APP, crew, key }) => { const m = await import(`/@fs${APP}/src/tileos/features/pay.ts`), s = window.__store.getState(), w = [m.THIS_WEEK, ...m.PAY_WEEKS].find((x) => (key ? x.key === key : !x.current)), r = m.payRow(s, crew, w); return r && { key: w.key, state: r.state, owe: r.owe, total: r.calc.total, bill: r.bill?.amount, days: r.calc.days, sf: r.calc.sf, pos: r.calc.jobs.map((j) => m.poBalance(s, crew, j, w)).filter(Boolean).map((x) => [x.ipo.id, x.total, x.before, x.now, x.left]) } }, { APP, crew, key })
     const money = (n) => (n < 0 ? '−' : '') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US')
-    for (const crew of ['walter', 'leo', 'alex', 'philip']) {
-      const r = await row(crew); if (!r) { is(T(`${crew} has a week`), false); continue }
-      await openWin(p, { t: 'pay', crew, week: r.key }); await PIC(`pay-${crew}`)
-      is(T(`${crew}: what we owe him is the big number`), await win.evaluate((d, want) => [...d.querySelectorAll('.font-display')].some((e) => e.offsetParent && e.textContent.trim() === want), money(r.owe)), true)
-      const days = await win.locator('[data-pay-day]').evaluateAll((l) => l.map((d) => ({ sum: d.querySelector('.bg-\\[\\#e4ede7\\] > span:last-child').textContent, rooms: [...d.querySelectorAll('[data-pay-amount]')].map((x) => x.textContent) })))
-      is(T(`${crew}: each day is its rooms, the week is its days`), [days.every((d) => Math.abs($n(d.sum) - d.rooms.reduce((n, x) => n + $n(x), 0)) <= d.rooms.length), Math.abs(days.reduce((n, d) => n + $n(d.sum), 0) - r.total) <= days.length], [true, true])
-      const pos = await win.locator('[data-pay-po]:visible').evaluateAll((l) => l.map((x) => [...x.querySelectorAll('dd')].map((d) => d.textContent)))
-      is(T(`${crew}: his PO adds up: paid before, this week, what’s left`), pos.map((x) => x.map($n)), r.pos.map((x) => x.slice(1).map(Math.round))); is(T(`${crew}: and it does come to the PO`), r.pos.every(([, t, a, n, l]) => Math.abs(t - a - n - l) < 1), true)
-      is(T(`${crew}: his bill beside ours, when there’s one`), [await txt('[data-foot-total]'), (await txt('[data-foot-beside]'))?.replace(/\s+/g, ' ') ?? null], r.bill ? [money(r.total), `His bill ${money(r.bill)}`] : [null, null])
-      is(T(`${crew}: what approving pays is what the line says`), await txt('[data-pay-says]'), (x) => (r.state === 'check' ? x === (r.owe < r.total ? 'Approving pays what he billed.' : 'Approving pays what the daily updates show.') : true))
-      await lined(crew, '[data-pay-amount], [data-pay-day] > div:first-child > span:last-child, [data-foot-total]'); await tidy(`${crew}’s week`); await closeAll()
+    const his = await p.evaluate(async ({ APP }) => { const m = await import(`/@fs${APP}/src/lib/crewbill.ts`), s = window.__store.getState(); return s.bills.filter((x) => !x.before).map((x) => ({ id: x.id, crew: x.crew, state: x.state, sum: m.billSum(x), asked: m.billAsked(x), jobs: m.byJob(x.lines).length, lines: x.lines.length })) }, { APP })
+    is(T('the sample has a bill in every state to look at'), ['sent', 'checked', 'approved', 'paid'].filter((k) => his.some((x) => x.state === k)).length >= 3, true)
+    const seen = new Set()
+    for (const x of his) {
+      if (seen.has(x.state + x.crew)) continue; seen.add(x.state + x.crew)
+      await openWin(p, { t: 'crewbill', id: x.id }); await PIC(`hisbill-${x.crew}-${x.state}`); const w = `${x.crew}, ${x.state}`
+      is(T(`${w}: what it comes to is the big number`), await win.evaluate((d, want) => [...d.querySelectorAll('.font-display')].some((e) => e.offsetParent && e.textContent.trim() === want), money(x.sum)), true)
+      const jobs = await win.locator('[data-bill-job]').evaluateAll((l) => l.map((d) => ({ sum: d.firstElementChild.textContent.match(/\$[\d,.]+/)?.[0], lines: [...d.querySelectorAll('[data-bill-line]')].map((r) => (r.dataset.billNo ? '0' : [...r.querySelector('[data-bill-amount]').childNodes].filter((n) => n.nodeName !== 'S').map((n) => n.textContent).join(''))) })))
+      is(T(`${w}: each job is its lines, the bill is its jobs`), [jobs.length, jobs.every((j) => Math.abs($n(j.sum) - j.lines.reduce((n, y) => n + $n(y), 0)) < 1), Math.abs(jobs.reduce((n, j) => n + $n(j.sum), 0) - x.sum) < 1], [x.jobs, true, true])
+      const pos = await win.locator('[data-bill-po]:visible').evaluateAll((l) => l.map((d) => [...d.querySelectorAll('dd')].map((e) => e.textContent)))
+      is(T(`${w}: his PO adds up: billed before, this bill, what’s left`), pos.map((d) => d.map($n)).every(([all, was, now, left]) => Math.abs(all - was - now - left) < 1), true)
+      await lined(w, '[data-bill-amount], [data-bill-job] > div:first-child > span:last-child'); await tidy(w)
+      const days = win.locator('[data-bill-days] > button'); if (await days.count()) { await days.click(); await p.waitForTimeout(250); const d = await win.locator('[data-pay-day]').evaluateAll((l) => l.map((e) => ({ sum: e.querySelector('.bg-\\[\\#e4ede7\\] > span:last-child').textContent, rooms: [...e.querySelectorAll('[data-pay-amount]')].map((y) => y.textContent) }))); is(T(`${w}: the daily updates of that week beside it: each day is its rooms`), [d.length > 0, d.every((e) => Math.abs($n(e.sum) - e.rooms.reduce((n, y) => n + $n(y), 0)) <= e.rooms.length)], [true, true]); await tidy(`${w}, with the days`) }
+      await closeAll()
     }
-    { const r = await row('philip'); await openWin(p, { t: 'pay', crew: 'philip', week: r.key })
-      is(T('his bill doesn’t match: why, room by room, before anything'), [r.state, await win.locator('[data-win-say=why]').innerText().then((x) => /more than the daily updates show/.test(x) && /he billed \$[\d,]+, the updates show \$[\d,]+/.test(x))], ['check', true])
-      await win.getByRole('button', { name: 'Ask Philip' }).click(); await p.waitForTimeout(400); await closeAll(); await openWin(p, { t: 'pay', crew: 'philip', week: r.key }); await PIC('pay-asked')
-      is(T('asked: it says so, and still says why'), [(await txt('[data-pay-says]')).startsWith('Asked Philip'), await win.locator('[data-win-say=why]').count()], [true, 1]); await tidy('asked'); await closeAll() }
-    { const r = await row('walter'); await openWin(p, { t: 'pay', crew: 'walter', week: r.key }); is(T('no bill from him: it’s his statement'), await txt('[data-pay-says]'), 'No bill from Walter yet. He gets this as his statement.')
-      is(T('the button says how much'), await txt('[data-pay-approve]'), `Approve ${money(r.owe)}`); await win.locator('[data-pay-approve]').click(); await p.waitForTimeout(500); await closeAll(); await openWin(p, { t: 'pay', crew: 'walter', week: r.key }); await PIC('pay-approved')
-      is(T('approved: when, and that it’s a bill in QuickBooks; it can be undone'), [/^Approved Dec 28.*a bill in QuickBooks$/.test(await txt('[data-pay-says]')), await win.getByRole('button', { name: 'Undo' }).count(), await win.locator('[data-pay-approve]').count()], [true, 1, 0]); await tidy('approved')
-      await win.getByRole('button', { name: 'Undo' }).click(); await p.waitForTimeout(400); is(T('Undo: to approve again'), (await row('walter')).state, 'nobill'); await closeAll() }
-    { const wk = await p.evaluate(async ({ APP }) => (await import(`/@fs${APP}/src/tileos/features/pay.ts`)).THIS_WEEK.key, { APP }); for (const crew of ['philip', 'leo', 'alex', 'walter']) { const r = await row(crew, wk); if (!r) continue; await openWin(p, { t: 'pay', crew, week: wk }); await PIC('pay-now'); is(T('this week: so far, nothing to approve yet'), [await txt('[data-pay-says]'), await win.locator('[data-pay-approve]').count()], ['The week isn’t over. It’s ready to approve Monday.', 0]); await tidy('this week'); await closeAll(); break } }
-    /* two jobs in one week: each PO by its job's name, each day says which job */
-    { const r = await row('leo'); const put = await st(p, (s) => { let ok = false; s.commit((d) => { const a = d.ipos.find((x) => x.crew === 'leo' && x.jobId === '118'), e = (d.diary['118'] || []).find((x) => x.who === 'leo'); if (!a || !e) return; const o = d.jobs['119'], r = d.rooms['119'][0]; d.ipos.push({ ...JSON.parse(JSON.stringify(a)), id: 'PO-2222', jobId: '119' }); d.diary['119'].push({ ...JSON.parse(JSON.stringify(e)), rooms: [{ room: r.name, items: [{ surface: r.surfaces[0].name, from: 0, to: 30 }], media: [] }] }); ok = !!o }, undefined, { undo: false }); return ok })
-      await openWin(p, { t: 'pay', crew: 'leo', week: r.key }); await PIC('pay-two'); if (put) is(T('two jobs: two POs, each by its job'), await win.locator('[data-pay-po]:visible button').evaluateAll((l) => l.map((x) => x.innerText.replace(/\s+/g, ' '))), (x) => x.length === 2 && x.some((y) => /118 Park/.test(y)) && x.some((y) => /119 Park Place/.test(y))); is(T('he billed less than the updates show: approving pays his bill, and it says so'), await txt('[data-pay-says]'), 'Approving pays what he billed.'); await tidy('two jobs'); await closeAll() }
     /* ============ a job's weekly bill ============ */
     const bill = (jobId, key) => p.evaluate(async ({ APP, jobId, key }) => { const m = await import(`/@fs${APP}/src/tileos/features/progressbill.ts`), s = window.__store.getState(), r = m.weekBill(s, jobId, m.weekOfKey(key || m.LAST_WEEK.key)); return { key: r.week.key, state: r.state, due: r.due, week: r.weekAmount, lines: r.lines.length, cos: r.cos.map((c) => [c.id, c.amount]), def: m.cosDefault(r.cos).map((c) => c.id), contract: r.contract, installed: r.installed, held: r.held, before: r.before, bill: r.bill?.id } }, { APP, jobId, key })
     const big = () => win.evaluate((d) => [...d.querySelectorAll('.font-display')].filter((e) => e.offsetParent && /^[−-]?\$/.test(e.textContent.trim())).map((e) => e.textContent.trim())[0] || null)

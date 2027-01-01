@@ -69,7 +69,7 @@ if (require.main === module) (async () => {
     await p.clock.setSystemTime(new Date('2026-12-28T10:05:00')); await p.evaluate(() => window.__store.getState().commit((s) => { s.rules.seenAt = 2 }, undefined, { undo: false })); await p.waitForTimeout(300)
     const early = await p.locator('[data-next-title]').innerText().catch(() => '')
     await p.clock.setSystemTime(new Date('2026-12-28T16:40:00')); await p.evaluate(() => window.__store.getState().commit((s) => { s.rules.seenAt = 1 }, undefined, { undo: false })); await p.waitForTimeout(300)
-    is(T('in the morning, another thing to do comes first'), early, 'Installer pay')
+    is(T('in the morning, another thing to do comes first'), early, 'Pick the installer')
     await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(200); await shot(p, `sd-${size}-next`)
     is(T('every update in: sending them is next, one button for it'), [await p.locator('[data-next-title]').innerText().catch(() => ''), await p.locator('[data-day-next]').count(), await p.locator('[data-day-go]').count(), await words()], ['Send today’s 3 jobs to David', 1, 0, '3 saved'])
     /* each contractor his own job; a video on its way; his number not known yet */
