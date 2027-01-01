@@ -13,9 +13,9 @@ import { estMoves } from '@/lib/estdiff'
 
 type W = Pick<Store, 'notices'>
 /** an update for everyone, once (the same id from another app is the same update) */
-export function tell(s: W, id: string, text: string, o: { jobId?: string; by?: PersonKey; kind?: Notice['kind']; /** an answer that came in by itself */ answer?: Notice['answer']; /** what it opens (none said: the project) */ open?: Notice['open'] } = {}) {
+export function tell(s: W, id: string, text: string, o: { jobId?: string; by?: PersonKey; kind?: Notice['kind']; /** an answer that came in by itself */ answer?: Notice['answer']; /** what it opens (none said: the project) */ open?: Notice['open']; /** the whole team hears it, on their phones too */ team?: boolean; /** only them */ for?: PersonKey[] } = {}) {
   if (s.notices.some((n) => n.id === id)) return
-  s.notices.unshift({ id, jobId: o.jobId, text, by: o.by, when: 'Just now', kind: o.kind || 'money', unread: true, ...(o.answer ? { answer: o.answer } : {}), ...(o.open || o.jobId ? { open: o.open || { t: 'job', id: o.jobId } } : {}) })
+  s.notices.unshift({ id, jobId: o.jobId, text, by: o.by, when: 'Just now', kind: o.kind || 'money', unread: true, ...(o.answer ? { answer: o.answer } : {}), ...(o.team ? { team: true } : {}), ...(o.for ? { for: o.for } : {}), ...(o.open || o.jobId ? { open: o.open || { t: 'job', id: o.jobId } } : {}) })
 }
 export const gotId = (est: string) => `qbn-${est}-got`
 export const lostId = (est: string) => `qbn-${est}-lost`

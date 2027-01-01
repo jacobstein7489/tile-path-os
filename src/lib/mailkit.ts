@@ -45,7 +45,7 @@ export const mailButton = (link: string, words: string) => `<table ${T} style="m
 /** what it's about, in one box: a small line, how much, what for, and its one button */
 export const mailCard = (o: { top: string; big: string; sub: string; link?: string; button?: string }) => `<table ${T} width="100%" style="width:100%;margin:20px 0;border-collapse:separate;background:#f0f5f2;border-radius:16px" bgcolor="#f0f5f2"><tr><td style="padding:22px 24px">
 <div style="font-size:15px;line-height:1.4;color:#5a7a6c">${esc(o.top)}</div>
-<div style="margin-top:4px;font-size:36px;line-height:1.15;font-weight:700;letter-spacing:-.02em;color:#243d33">${esc(o.big)}</div>
+${o.big ? `<div style="margin-top:4px;font-size:36px;line-height:1.15;font-weight:700;letter-spacing:-.02em;color:#243d33">${esc(o.big)}</div>` : ""}
 ${o.sub ? `<div style="margin-top:6px;font-size:15px;line-height:1.45;color:#5a7a6c">${esc(o.sub)}</div>` : ""}
 ${o.link ? mailButton(o.link, o.button || "Open it").replace("margin:20px 0", "margin:18px 0 0") : ""}
 </td></tr></table>`;

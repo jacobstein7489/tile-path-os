@@ -2,8 +2,11 @@
  * hold, etc.") Where a job is up to, changed in one tap: the office and the site manager the same. One menu, wherever a job's status
  * is: on Projects, in the job, on the crew list, on a daily update. The words are Projects' own; on hold is picked with its reason.
  * What the status starts or stops goes with it (the daily updates, the crew list, the day's visits), it's in the job's history, and
- * whoever runs the job hears it. Undo puts it all back */
+ * whoever runs the job hears it. Undo puts it all back.
+ * (Jan 1, 11:40, Jacob: "Yaakov should have access to take a project off hold or move statuses. It should be very easy for him to do so")
+ * A job on hold has one button that takes it off: in the job, and first in this menu. It goes back to where it was before the hold */
 import * as React from 'react'
+import { Play } from 'lucide-react'
 import { useStore, addHist, closeTasks, meOf, NOW, type Store } from '@/tileos/store'
 import { Menu, MenuItem, MenuLabel, MenuSep } from '@/tileos/components/ui/overlay'
 import { PEOPLE, PRICING_STAGES, type Job, type PersonKey, type Role, type Stage } from '@/tileos/data/model'
@@ -75,12 +78,17 @@ export function setStatus(jobId: string, to: StatusKey, why?: string) {
   }, to === 'hold' ? `${name} is on hold` : to === 'done' ? `${name} is finished` : `${name} is ${to === 'coming' ? 'back to getting ready' : to === 'touchups' ? 'at its touch-ups' : 'in progress'}`, { sub: to === 'hold' ? `${why}. It’s off the crew list and the daily updates, and back by itself when the crew list has people there.` : to === 'touchups' || to === 'done' ? 'It’s off the crew list and the daily updates.' : to === 'progress' ? 'It’s on the crew list and the daily updates.' : 'It’s off the crew list and the daily updates.' })
 }
 
+/** where a job on hold goes back to: where it was up to before */
+export const underHold = (j: Job): Exclude<StatusKey, 'hold'> => { const k = stageStatus(j); return k === 'setup' || k === 'ready' ? 'coming' : k === 'hold' ? 'progress' : k }
+export const offHold = (jobId: string) => { const j = useStore.getState().jobs[jobId]; if (j?.hold) setStatus(jobId, underHold(j)) }
+
 /** the menu's own lines, to go in a menu that has others too */
 export function StatusItems({ job, after }: { job: Job; /** once one is picked */ after?: (to: StatusKey) => void }) {
   const at = statusOf(job)
   const pick = (to: StatusKey, why?: string) => () => { setStatus(job.id, to, why); after?.(to) }
   return (
     <>
+      {at === 'hold' && <><MenuItem icon={<Play className="h-4 w-4" />} hint={`Back to ${STATUS_WORD[underHold(job)].toLowerCase()}`} onSelect={pick(underHold(job))} data-status-off-hold>Take it off hold</MenuItem><MenuSep /></>}
       <MenuLabel>Where it’s up to</MenuLabel>
       {(['coming', 'progress', 'touchups', 'done'] as const).map((k) => <MenuItem key={k} checked={at === k} onSelect={pick(k)} data-status-pick={k}>{STATUS_WORD[k]}</MenuItem>)}
       <MenuSep />

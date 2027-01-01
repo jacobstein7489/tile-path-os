@@ -691,6 +691,8 @@ export interface Notice { id: string; jobId?: string; text: string; when: string
   /** (Dec 30) someone answered what the office sent him, David on a PO or an installer on his: what he did, and what he wrote with it.
    *  It's new for whoever runs the job: it counts, and it comes up on top */
   answer?: { head: string; more?: string }
+  /** (Jan 1) an answer the whole team hears, not only the office: an installer took a job, or can't */
+  team?: boolean
   /** (Dec 2) a daily update's notice: the update itself (its diary entry), so the inbox shows what got done */
   entry?: string
   /** (Dec 22) a WhatsApp message that came in (lib/whatsapp.server): its number, words, kind and media — gone through

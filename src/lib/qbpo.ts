@@ -8,7 +8,10 @@
  *   A job that's still there; a number nobody used; "billable" only where the plan has it.
  * One made there by hand already (his, the same job, the same amount) is taken as its copy: never two
  * (Dec 31, 17:04, Jacob: "I pay 3.75 and then times 186 equals to 698. He put in just 698 instead of splitting it up") each line how many × his
- *   rate. QuickBooks takes that only when it comes to the amount to the cent, so the amount is to the cent (lib/poline payFor) */
+ *   rate. QuickBooks takes that only when it comes to the amount to the cent, so the amount is to the cent (lib/poline payFor)
+ * (Jan 1, 11:48, Jacob: "It came in as a lump sum, not divided by the rate") QuickBooks has a quantity and a rate only on a product or service
+ *   that's marked there as bought from a vendor; a line on an account is one sum. So a line never goes on an account while there's another way:
+ *   with nothing there an installer's work can be on, one service is added for it, once ("Installer labor", on the account installers cost is on) */
 import type { QbIo } from "./qbestimate";
 import { payFor } from "./poline";
 
@@ -36,7 +39,7 @@ export type PoIn = {
   status?: "Open" | "Closed";
 };
 export type PoOut =
-  | { ok: true; id: string; doc?: string; vendorId: string; /** it was there already, made by hand: this is its copy now */ linked?: boolean; /** its job isn't there any more: it's in, on no job */ nojob?: boolean; /** (tidy) left as it is there */ left?: boolean }
+  | { ok: true; id: string; doc?: string; vendorId: string; /** it was there already, made by hand: this is its copy now */ linked?: boolean; /** its job isn't there any more: it's in, on no job */ nojob?: boolean; /** (tidy) left as it is there */ left?: boolean; /** the service that was added there for its lines */ made?: string; /** a line is one sum there, without how many × his rate: nothing there takes them */ sums?: boolean }
   | { ok: false; why: string; detail?: string; /** nobody there for sure: who he could be, the likely ones first */ vendors?: { id: string; name: string }[] };
 export type Io = Pick<QbIo, "api" | "query" | "quote" | "fail">;
 
@@ -80,9 +83,25 @@ export type Place = { item?: string; account?: string };
 /** marked there as bought from a vendor: the only ones QuickBooks takes on a PO */
 const buys = (i: any) => !!i?.Id && i.Active !== false && i.Type !== "Category" && !!i.ExpenseAccountRef?.value;
 const PLAIN = /^(tile )?(sub-?\s?contract\w*|install\w*|labou?r)( (labou?r|work|costs?|services?))?$/i;
-/** for a line whose own product can't be on a PO: the plain "Labor" kind of one if there is one in use, else the one his POs and bills are
- *  on, else any service that can. None: the account his are on, or the one for what installers cost */
-async function spareFor(vendorId: string, items: () => Promise<any[]>, io: Io): Promise<Place> {
+/** the service that's added there when an installer's work has nothing it can be on */
+export const OURS = "Installer labor";
+/** adds it: bought on the account installers cost is on, sold on the account his other services are (QuickBooks wants one for each). That name is
+ *  taken there by something that can't be on a PO: the next one. It won't have it at all: none */
+async function addOurs(all: any[], expense: string, io: Io): Promise<{ item: string; made: string } | null> {
+  const sold = new Map<string, number>();
+  for (const i of all) { const a = i.Type === "Service" && i.IncomeAccountRef?.value; if (a) sold.set(String(a), (sold.get(String(a)) || 0) + 1); }
+  const income = [...sold].sort((a, b) => b[1] - a[1])[0]?.[0] || String((await io.query("SELECT * FROM Account WHERE AccountType = 'Income' AND Active = true MAXRESULTS 50")).Account?.[0]?.Id || "");
+  for (const Name of [OURS, `${OURS} (PO)`]) {
+    try {
+      const i = (await io.api("POST", "/item", { Name, Type: "Service", ...(income ? { IncomeAccountRef: { value: income } } : {}), ExpenseAccountRef: { value: expense }, PurchaseDesc: "What an installer is paid. From Tile OS" })).Item;
+      if (i?.Id) return { item: String(i.Id), made: Name };
+    } catch (e) { if (!code(e)) throw e; if (code(e) !== "6240" && !/duplicate name/i.test(said(e))) return null; }
+  }
+  return null;
+}
+/** for a line whose own product can't be on a PO: the plain "Labor" kind of one if there is one, in use first, or the one his POs and bills are
+ *  on. None: ours, added there. That didn't go: any service that can, else the account his are on, or the one for what installers cost */
+async function spareFor(vendorId: string, items: () => Promise<any[]>, io: Io): Promise<Place & { made?: string }> {
   const read = (what: string): Promise<any[]> => io.query(`SELECT * FROM ${what} WHERE TxnDate >= ${io.quote(back(540))} MAXRESULTS 1000`).then((r) => r[what] || [], () => []);
   const [all, pos, bills] = await Promise.all([items(), read("PurchaseOrder"), read("Bill")]);
   const on = new Map<string, number>(), his = new Map<string, number>(), accounts = new Map<string, number>();
@@ -91,16 +110,23 @@ async function spareFor(vendorId: string, items: () => Promise<any[]>, io: Io): 
     const i = l.ItemBasedExpenseLineDetail?.ItemRef?.value, a = l.AccountBasedExpenseLineDetail?.AccountRef?.value, him = String(t.VendorRef?.value || "") === vendorId;
     add(on, i && String(i)); if (him) { add(his, i && String(i)); add(accounts, a && String(a)); }
   }
-  const n = (m: Map<string, number>, i: any) => m.get(String(i.Id)) || 0, plain = (i: any) => PLAIN.test(String(i.Name || "").trim());
+  const n = (m: Map<string, number>, i: any) => m.get(String(i.Id)) || 0, plain = (i: any) => PLAIN.test(String(i.Name || "").trim().replace(/ \(PO\)$/, ""));
   /* never one for materials, unless his own POs are on it */
   const can = all.filter((i) => buys(i) && (i.Type === "Service" || n(his, i) > 0));
   can.sort((a, b) => Number(plain(b) && n(on, b) > 0) - Number(plain(a) && n(on, a) > 0) || n(his, b) - n(his, a) || Number(plain(b)) - Number(plain(a)) || n(on, b) - n(on, a));
+  /* a service that's for something else isn't an installer's work */
+  const fits = can.find((i) => plain(i) || n(his, i) > 0);
+  if (fits) return { item: String(fits.Id) };
+  let account = [...accounts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  for (const kind of account ? [] : ["Cost of Goods Sold", "Expense"]) {
+    const costs: any[] = (await io.query(`SELECT * FROM Account WHERE AccountType = '${kind}' AND Active = true MAXRESULTS 200`)).Account || [];
+    const one = costs.find((a) => /sub.?contract|install/i.test(String(a.Name || ""))) || costs.find((a) => /labou?r/i.test(String(a.Name || ""))) || (kind === "Expense" ? undefined : costs[0]);
+    if (one?.Id) { account = String(one.Id); break; }
+  }
+  const ours = account ? await addOurs(all, account, io) : null;
+  if (ours) return ours;
   if (can[0]) return { item: String(can[0].Id) };
-  const used = [...accounts].sort((a, b) => b[1] - a[1])[0]?.[0];
-  if (used) return { account: used };
-  const costs: any[] = (await io.query("SELECT * FROM Account WHERE AccountType = 'Cost of Goods Sold' AND Active = true MAXRESULTS 200")).Account || [];
-  const one = costs.find((a) => /sub.?contract|install/i.test(String(a.Name || ""))) || costs.find((a) => /labou?r/i.test(String(a.Name || ""))) || costs[0];
-  if (one?.Id) return { account: String(one.Id) };
+  if (account) return { account };
   throw io.fail("noplace", "QuickBooks has nothing a PO can be on. Open your labor service there, tick “I purchase this product/service from a vendor”, and save");
 }
 
@@ -108,13 +134,15 @@ async function spareFor(vendorId: string, items: () => Promise<any[]>, io: Io): 
 export const NO_ITEM = /select an account|account associated|account type|marked for purchase|ItemRef|\bitem\b|product\/?\s?(or )?service/i;
 /** each line on its own product there; one that can't be on a PO or a bill, on the stand-in */
 export function placer(vendorId: string, io: Io) {
-  let spare: Place | undefined, all = false;
+  let spare: (Place & { made?: string }) | undefined, all = false;
   const own = new Map<string, string>();
   /* the products, read once (a PO can have twenty different ones on it) */
   let list: Promise<any[]> | undefined;
   const items = () => (list ??= io.query("SELECT * FROM Item WHERE Active = true MAXRESULTS 1000").then((r) => (r.Item || []) as any[]));
   return {
     get all() { return all; },
+    /** the service that was added there for it */
+    get made() { return spare?.made; },
     /** none of them on its own: all on the stand-in */
     stand: async () => { all = true; spare ??= await spareFor(vendorId, items, io); },
     place: async (l: { itemName?: string }): Promise<Place> => {
@@ -163,7 +191,9 @@ export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
     const was: any[] = (cur?.Line || []).filter((l: any) => l.ItemBasedExpenseLineDetail || l.AccountBasedExpenseLineDetail);
     /* made by hand there, closed, billed already, or changed there since: it's how somebody wants it */
     const ours = cur && /^From Tile OS/.test(String(cur.PrivateNote || "")) && cur.POStatus !== "Closed" && !(cur.LinkedTxn || []).length && was.length === d.lines.length && was.every((l, i) => Math.abs(Number(l.Amount) - d.lines[i].amount) < 0.51);
-    if (!ours) return { ok: true, id: d.qbId || "", doc: cur?.DocNumber || undefined, vendorId, left: true };
+    /* or it's the way it should be already: how many × his rate on each */
+    const right = was.every((l, i) => { const x = l.ItemBasedExpenseLineDetail, y = d.lines[i]; return !y?.n || !y.rate || payFor(y.n, y.rate) !== r2(y.amount) || (!!x && Number(x.Qty) === y.n && Math.abs(Number(x.UnitPrice) - y.rate) < 1e-6); });
+    if (!ours || right) return { ok: true, id: d.qbId || "", doc: cur?.DocNumber || undefined, vendorId, left: true };
   }
   if (!cur) {
     const recent: any[] = await io.query(`SELECT * FROM PurchaseOrder WHERE TxnDate >= ${io.quote(back(45))} MAXRESULTS 1000`).then((r) => r.PurchaseOrder || [], () => []);
@@ -205,7 +235,8 @@ export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
         ? (await io.api("POST", "/purchaseorder", { ...body, Id: cur.Id, SyncToken: cur.SyncToken, sparse: true, APAccountRef: cur.APAccountRef })).PurchaseOrder
         /* a new word for each try: the same one gets the same answer back, a no included */
         : (await io.api("POST", "/purchaseorder", { ...body, APAccountRef: { value: ap }, DocNumber: doc }, { query: { requestid: `${d.key}${n ? `.${n}` : ""}`.slice(0, 50) } })).PurchaseOrder;
-      return { ok: true, id: String(po.Id), doc: po.DocNumber || undefined, vendorId, ...(nojob ? { nojob } : {}) };
+      const sums = body.Line.some((l: any, i) => !!d.lines[i]?.n && !!d.lines[i]?.rate && !l.ItemBasedExpenseLineDetail);
+      return { ok: true, id: String(po.Id), doc: po.DocNumber || undefined, vendorId, ...(nojob ? { nojob } : {}), ...(put.made ? { made: put.made } : {}), ...(sums ? { sums } : {}) };
     } catch (e) {
       const t = said(e);
       if (n > 5 || !code(e)) throw e;

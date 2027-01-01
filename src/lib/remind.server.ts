@@ -135,7 +135,7 @@ const setAfter = (t: Task, day: string, time: number) => {
   return at != null && at > time;
 };
 type Meeting = { id: string; jobId?: string; kind?: string; title: string; date: string; start: number; dur?: number; people?: string[]; where?: string; by?: string; done?: boolean | string };
-type Notice = { id: string; jobId?: string; text: string; unread?: boolean; mail?: unknown; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string; /** (Dec 30) an answer on a PO (lib/tellus.server) */ answer?: { head: string; more?: string }; /** (Dec 27) a WhatsApp message: who it's for (lib/wasort); (Dec 30) who wrote it: the name we know him by, else his own */ wa?: { whose?: string; topic?: string; echo?: boolean; known?: string; name?: string; from?: string; body?: string } };
+type Notice = { id: string; jobId?: string; text: string; unread?: boolean; mail?: unknown; open?: { t: string; [k: string]: any }; for?: string[]; by?: string; kind?: string; /** (Dec 30) an answer on a PO (lib/tellus.server) */ answer?: { head: string; more?: string }; /** (Jan 1) the whole team hears it */ team?: boolean; /** (Dec 27) a WhatsApp message: who it's for (lib/wasort); (Dec 30) who wrote it: the name we know him by, else his own */ wa?: { whose?: string; topic?: string; echo?: boolean; known?: string; name?: string; from?: string; body?: string } };
 /** a record and when it was saved: its day (where the person is) and the moment */
 export type Rec<T> = { data: T; saved: string; at?: number };
 /* what someone sent you that can't wait: who and what, and the address */
@@ -195,6 +195,8 @@ export function worthABuzz(n: Notice, role?: string): boolean {
   if (n.wa) return !n.wa.echo;
   const t = String(n.text || "");
   if (/^(?:New|Urgent|Note) from /.test(t) || /^\S+ (?:reminded you|sent you a list|needs you to pick up)\b/.test(t) || (/ needs .+ at .+ · by /.test(t) && !!n.for)) return true;
+  /* (Jan 1) an installer's answer on his PO: the whole team */
+  if (n.team) return true;
   /* (Dec 31) an installer's bill, for whoever approves it next */
   if (n.open?.t === "crewbill" && n.for) return true;
   return ["owner", "pm", "office"].includes(role || "") && (n.open?.t === "ipo" || n.open?.t === "book");

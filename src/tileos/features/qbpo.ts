@@ -105,8 +105,8 @@ async function put(id: string, o: How): Promise<boolean> {
     closeTasks(st, [TODO(id)], 'In QuickBooks')
     const x = st.ipos.find((y: IPO) => y.id === id)
     if (!x) return
-    x.qb = { ...x.qb, id: r.id, doc: r.doc, error: undefined, closed: p.status === 'Rejected' || undefined, v: 2 }
-    x.log.push({ date: NOW, who: 'system', text: p.status === 'Rejected' ? 'Closed in QuickBooks' : r.linked ? `It was in QuickBooks already${r.doc ? ` as ${r.doc}` : ''}. That one is its copy` : `${fresh ? `In QuickBooks as ${r.doc || 'a new PO'}` : 'Updated in QuickBooks'}${r.nojob ? '. The job isn’t there any more, so it’s on no job' : ''}` })
+    x.qb = { ...x.qb, id: r.id, doc: r.doc, error: undefined, closed: p.status === 'Rejected' || undefined, v: PO_V }
+    x.log.push({ date: NOW, who: 'system', text: p.status === 'Rejected' ? 'Closed in QuickBooks' : r.linked ? `It was in QuickBooks already${r.doc ? ` as ${r.doc}` : ''}. That one is its copy` : `${fresh ? `In QuickBooks as ${r.doc || 'a new PO'}` : 'Updated in QuickBooks'}${r.nojob ? '. The job isn’t there any more, so it’s on no job' : ''}${howThere(r)}` })
   })
   if (o.say) showPop({ title: `${id} is in QuickBooks` })
   return true
@@ -122,6 +122,10 @@ export function pickVendor(id: string, vendorId: string): Promise<boolean> {
 
 /* ---------------- the ones that didn't get in ---------------- */
 const tried = new Map<string, number>()
+/** how its lines are written there. 2: to the cent. 3: how many × his rate, always (never one sum on an account) */
+const PO_V = 3
+/** what was done there so its lines are how many × his rate: a service added, or they couldn't be */
+const howThere = (r: { made?: string; sums?: boolean }) => (r.made ? `. QuickBooks had no service an installer’s work can be on, so “${r.made}” was added there` : r.sums ? '. Each line is one sum there: QuickBooks wouldn’t take how many × his rate' : '')
 /** (Dec 31) sent since that day and never got as far as having a word of its own: QuickBooks wasn't reached at all when it went out */
 const missed = (p: IPO) => !p.qb && (isoFromLabel(p.log.find((l) => /\bsent to /i.test(l.text))?.date) || '') >= '2026-12-31'
 /** with him, and not in QuickBooks as it is here (one from before they went in by themselves has no word of its own: it isn't one) */
@@ -151,10 +155,10 @@ export function toCents() {
     })
   }, undefined, { undo: false })
 }
-/** (Dec 31, 17:04, Jacob: "He put in just 698 instead of splitting it up") the ones that went in before with a line's pay as one sum (what
- *  how many × his rate didn't come to in whole dollars): their lines are written again there, once. One somebody changed there, closed or
- *  billed is left alone */
-const summed = (p: IPO) => ['Sent', 'Accepted'].includes(p.status) && !!p.qb?.id && !p.qb.error && !p.qb.closed && (p.qb.v || 0) < 2 && p.lines.some((l) => byRate(l) && l.amount % 1 !== 0)
+/** (Dec 31, 17:04, Jacob: "He put in just 698 instead of splitting it up"; Jan 1, 11:48: "It came in as a lump sum, not divided by the rate") the
+ *  ones that went in before with a line's pay as one sum: their lines are written again there, once, as how many × his rate. One that's right
+ *  already, or that somebody changed there, closed or billed, is left alone */
+const summed = (p: IPO) => ['Sent', 'Accepted'].includes(p.status) && !!p.qb?.id && !p.qb.error && !p.qb.closed && (p.qb.v || 0) < PO_V && p.lines.some(byRate)
 async function splitLines() { for (const p of useStore.getState().ipos.filter(summed).slice(0, 8)) await tidy(p.id, 'Its lines in QuickBooks are how many × his rate now') }
 async function tidy(id: string, say: string) {
   if (busy.has(id)) return
@@ -166,8 +170,8 @@ async function tidy(id: string, say: string) {
   useStore.setState((st: any) => {
     const x: IPO | undefined = st.ipos.find((y: IPO) => y.id === id)
     if (!x) return
-    x.qb = { ...x.qb!, v: 2 }
-    if (!left) x.log.push({ date: NOW, who: 'system', text: say })
+    x.qb = { ...x.qb!, v: PO_V }
+    if (!left) x.log.push({ date: NOW, who: 'system', text: (r as { sums?: boolean }).sums ? `Its lines were written again in QuickBooks${howThere(r as { sums?: boolean })}` : `${say}${howThere(r as { made?: string })}` })
   })
 }
 /** (Dec 31, 16:57, Jacob: "we put waterproofing at the bottom, and in here it went into top bathroom 3") the POs there are: what's for the whole

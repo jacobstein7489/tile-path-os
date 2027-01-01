@@ -149,8 +149,8 @@ const BACKGROUND = / added as a client$| imported from /
 export const noticesFor = (s: St, me: PersonKey) =>
   (s.role === 'accounting' ? s.notices.filter((n) => n.kind === 'money') : s.notices)
     .filter((n) => !n.for || n.for.includes(me))
-    /* an answer on an installer's PO: whoever runs them */
-    .filter((n) => !isAnswer(n) || ['owner', 'pm', 'office'].includes(s.role))
+    /* an answer on an installer's PO: whoever runs them; (Jan 1) his own yes or no: the whole team */
+    .filter((n) => !isAnswer(n) || n.team || ['owner', 'pm', 'office'].includes(s.role))
     /* (Dec 30) an email is a line of its own: its conversation */
     .filter((n) => !n.mail)
     .filter((n) => !BACKGROUND.test(n.text))

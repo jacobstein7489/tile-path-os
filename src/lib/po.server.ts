@@ -78,6 +78,11 @@ export async function poPage(token: string, q: { changed?: boolean; failed?: boo
     return page(renderNoPO("This PO can’t be opened right now. Try again in a minute."), 500);
   }
 }
+/** who approves the POs, when he isn't on the team list: he's told of a no too */
+async function looksOver(): Promise<{ first: string; email: string }[]> {
+  const { data } = await db().from("tileos_records").select("data").eq("collection", "rules").eq("id", "k:poCheck").maybeSingle(), c = data?.data;
+  return c?.email && !c.key ? [{ first: String(c.name || "there").split(" ")[0], email: String(c.email) }] : [];
+}
 /** his answer, once, to the PO as he saw it: changed since (another revision) — he's shown the new one and asked again */
 export async function poAnswer(token: string, f: { answer?: string; rev?: string; reason?: string; note?: string }): Promise<Response> {
   const back = (q = "") => new Response(null, { status: 303, headers: { location: `/p/${encodeURIComponent(token)}${q}`, "cache-control": "no-store" } });
@@ -95,7 +100,7 @@ export async function poAnswer(token: string, f: { answer?: string; rev?: string
     /* (Dec 30, 19:23) whoever sent it to him hears it now: it waited till someone opened Tile OS */
     const [job, who] = await Promise.all([one("jobs", x.p.jobId), one("team", x.crew)]).catch(() => [null, null]);
     const he = firstName(who, known(x.crew) || x.crew), yes = f.answer === "yes";
-    await tellOffice(db(), { id: `ipo-${x.id}-${rev}-${yes ? "yes" : "no"}-${Date.parse(at)}`, jobId: x.p.jobId, job: String(job?.name || "a job"), head: yes ? `${he} accepted his PO` : `${he} can’t take the job`, more: reason === "No reason given" ? undefined : reason, full: reason, by: x.crew, to: senderOf(x.p.log, (k) => k !== x.crew && k !== "system"), open: { t: "ipo", id: x.id }, total: cash(sumOf(withChanges(x.p))), sub: "His pay" }).catch((e) => console.error("po answer: the office", e));
+    await tellOffice(db(), { id: `ipo-${x.id}-${rev}-${yes ? "yes" : "no"}-${Date.parse(at)}`, jobId: x.p.jobId, job: String(job?.name || "a job"), head: yes ? `${he} accepted his PO` : `${he} can’t take the job`, more: reason === "No reason given" ? undefined : reason, full: reason, by: x.crew, to: senderOf(x.p.log, (k) => k !== x.crew && k !== "system"), open: { t: "ipo", id: x.id }, total: cash(sumOf(withChanges(x.p))), sub: "His pay", team: yes ? "app" : "all", also: yes ? [] : await looksOver() }).catch((e) => console.error("po answer: the office", e));
     return back();
   } catch (e) {
     console.error("po answer failed", e);
