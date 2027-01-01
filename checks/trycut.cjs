@@ -1,7 +1,7 @@
 /* (Dec 30, 18:47, Jacob: "sometimes you want to see an estimate… right now it's not pulling the items… someone asks for a discount and I need
  * to figure out if I adjust this and then I run a PO, is it possible or not?") A pending estimate as a PO, a discount to try on it, put on
  * the estimate, and what's changed kept by itself */
-const { start, open, seedQb, openWin, st, shot, is, done, APP } = require('./lib.cjs')
+const { start, open, seedQb, openWin, st, shot, is, done, APP, more, paid } = require('./lib.cjs')
 const V = (s) => `${s}:visible`
 ;(async () => {
   const b = await start()
@@ -27,9 +27,9 @@ const V = (s) => `${s}:visible`
     is(T('a pending estimate’s items are on it'), await p.locator(V('[data-po-line]')).count(), 1)
     is(T('it says so, and how it can go out'), [/still pending/.test(await text('[data-po-est-line]')), await text('[data-book-pending] span'), await text('[data-book-got]'), await p.locator('[data-book-send]').count(), await p.locator('[role=dialog] [role=tab]').count()], [true, 'Its estimate is still pending. The PO can go out once it’s approved.', 'Mark approved', 0, 0])
     is(T('every installer’s price, and how much of it that is'), await pcts(), ['walter 29', 'philip 32', 'leo 35', 'alex 37'])
-    await p.click(V('[data-book-quote=leo]')); await p.waitForTimeout(250); is(T('one picked: his total'), [await text('[data-ipo-total]'), await text('[data-po-share] b')], ['$1,365', '35%']); await shot(p, `cut-${size}-1`)
+    await p.click(V('[data-book-quote=leo]')); await p.waitForTimeout(250); is(T('one picked: his total'), await paid(p), ['$1,365', '35%']); await shot(p, `cut-${size}-1`)
     await p.click('[data-book-got]'); await p.waitForTimeout(700)
-    is(T('approved right there, in QuickBooks too: now it can go out'), [await p.evaluate(() => window.__marked), await p.locator('[data-book-pending]').count(), await text('[data-book-send]')], [[['e4', 'yes']], 0, 'Send to Leo · $1,365'])
+    is(T('approved right there, in QuickBooks too: now it can go out'), [await p.evaluate(() => window.__marked), await p.locator('[data-book-pending]').count(), await text('[data-book-send]')], [[['e4', 'yes']], 0, 'Send to Leo'])
     is(T('nothing made by itself'), await st(p, (s) => s.ipos.filter((x) => x.jobId === 'cedar').length), 0); await shut()
 
     /* ---- no project yet: from New PO */
@@ -38,19 +38,19 @@ const V = (s) => `${s}:visible`
     await p.click('[data-pojob]'); await p.waitForTimeout(500); is(T('it opens straight: its two rooms, without the saddle'), [await p.locator(V('[data-po-room-name]')).allInnerTexts(), await p.locator(V('[data-po-line]')).count(), await st(p, (s) => s.modals.length)], [['Foyer', 'Hall bathroom'], 3, 1])
     is(T('only looked at: no project was made'), await st(p, (s) => Object.keys(s.jobs).length), jobs)
     await p.click(V('[data-book-quote=leo]')); await p.waitForTimeout(250); const row = p.locator(V('[data-po-line]')).first(); await row.locator('[data-po-qty]').fill('100'); await row.locator('[data-po-qty]').blur(); await p.waitForTimeout(250)
-    is(T('it can be worked on'), await text('[data-ipo-total]'), '$1,760')
+    is(T('it can be worked on'), (await paid(p))[0], '$1,760')
     await p.click('[data-book-got]'); await p.waitForTimeout(700); if (await p.locator('[data-qb-won-go]').count()) { await p.click('[data-qb-won-go]'); await p.waitForTimeout(700) }
-    is(T('approved: it’s a project, and the same window goes on, as it was'), [await st(p, (s) => Object.keys(s.jobs).length), await st(p, (s) => s.modals.map((m) => m.t)), await text('[data-ipo-total]'), await text('[data-book-send]')], [jobs + 1, ['book'], '$1,760', 'Send to Leo · $1,760'])
+    is(T('approved: it’s a project, and the same window goes on, as it was'), [await st(p, (s) => Object.keys(s.jobs).length), await st(p, (s) => s.modals.map((m) => m.t)), (await paid(p))[0], await text('[data-book-send]')], [jobs + 1, ['book'], '$1,760', 'Send to Leo'])
     is(T('what was changed is kept on the project'), await st(p, (s) => { const j = Object.values(s.jobs).find((x) => x.qb?.ids?.includes('e7')); return [j.name, Object.values(j.qb.work?.e7?.set || {}).map((x) => x.n)] }), ['19 Orchard Way', [100]]); await shut()
 
     /* made out to the builder alone: which job it is is asked, and it goes on from there */
     await p.evaluate(async (APP) => { const R = window.__REAL, was = R.qb.estimates; R.qb.estimates = async () => { const r = await was(); return { ...r, estimates: [...r.estimates, { id: 'e8', doc: '2072', date: '2026-12-23', customer: 'Sample Client', customerId: 'ce8', total: 1800, status: window.__marked.some((m) => m[0] === 'e8') ? 'Accepted' : 'Pending', lines: [{ item: 'Floor Tile Install', qty: 100, rate: 18, amount: 1800, desc: 'Floor Tile Install' }] }] } }; await (await import(`/@fs${APP}/src/tileos/features/qbscope.ts`)).qbEstimatesAll(true) }, APP)
     await openWin(p, { t: 'book', jobId: 'try:e8', ests: ['e8'] }); await p.click(V('[data-book-quote=leo]')); await p.waitForTimeout(200); await p.click('[data-book-got]'); await p.waitForTimeout(500)
     is(T('no job on it: asked which one'), await st(p, (s) => s.modals.map((m) => m.t)), ['book', 'qbwon']); await p.fill('[data-qb-won-name]', '8 Fern Hill'); await p.click('[data-qb-won-go]'); await p.waitForTimeout(800)
-    is(T('…and the same PO goes on under it'), [await st(p, (s) => s.modals.map((m) => m.t)), await text('[data-po-job]') ?? await text('[data-po-top] .font-display'), await text('[data-book-send]')], [['book'], '8 Fern Hill', 'Send to Leo · $650']); await shut()
+    is(T('…and the same PO goes on under it'), [await st(p, (s) => s.modals.map((m) => m.t)), await text('[data-po-job]') ?? await text('[data-po-top] .font-display'), await text('[data-book-send]')], [['book'], '8 Fern Hill', 'Send to Leo']); await shut()
 
     /* ---- a discount */
-    await openWin(p, { t: 'book', jobId: 'harbor' }); await p.click(V('[data-cut-open]')); await p.waitForTimeout(200)
+    await openWin(p, { t: 'book', jobId: 'harbor' }); await more(p, '[data-cut-open]')
     is(T('how far down it can go, before anything’s typed'), await text('[data-cut-least]'), 'You can go down to $39,206 with Leo.')
     if (!phone) is(T('the box is ready to type in'), await p.evaluate(() => document.activeElement?.hasAttribute('data-cut-v')))
     await p.fill(V('[data-cut-v]'), '10'); await p.waitForTimeout(200)
@@ -63,17 +63,19 @@ const V = (s) => `${s}:visible`
     await p.click(V('[data-cut-on]')); await p.waitForTimeout(200); is(T('what it can be on, with its price now'), (await p.locator('[role=option]').allInnerTexts()).slice(0, 2).map((t) => t.replace(/\s+/g, ' ')), ['Everything $52,020', 'All floor tile 1,068 SF at $18']); await p.click('[role=option]:has-text("All floor tile")'); await p.waitForTimeout(150)
     await p.fill(V('[data-cut-v]'), '16'); await p.waitForTimeout(150); is(T('the floors at $16'), [await text('[data-cut-now]'), await text('[data-cut-each]')], ['$49,884', '$18 → $16 a SF'])
     await p.click(V('[data-book-quote=leo]')); await p.waitForTimeout(250)
-    is(T('with one picked: him'), [await text('[data-cut-say]'), await text('[data-po-share] b')], ['Works. Leo is at 39%.', '39%'])
-    if (!phone) is(T('the estimate beside it has the new prices, and adds up'), await p.evaluate(() => { const n = (t) => Number((t || '0').replace(/[^\d.]/g, '')), sum = [...document.querySelectorAll('[data-po-area-sold]')].reduce((k, x) => k + n(x.textContent), 0), rest = n(document.querySelector('[data-po-rest]')?.innerText.match(/\$[\d,]+/)?.[0]); return [document.querySelector('[data-po-sold]').textContent, sum + rest, n(document.querySelector('[data-po-sold-total]').textContent)] }), ['$432', 49884, 49884])
-    is(T('nothing was changed: not the estimate, not the PO'), [await p.evaluate(() => window.__wrote.length), await st(p, (s) => s.ipos.filter((x) => x.jobId === 'harbor').length), await text('[data-ipo-total]')], [0, 0, '$19,603.00']); await shot(p, `cut-${size}-2`)
+    is(T('with one picked: him'), [await text('[data-cut-say]'), (await paid(p))[1]], ['Works. Leo is at 39%.', '39%'])
+    if (!phone) await more(p, '[data-po-beside-flip]')
+    if (!phone) is(T('the estimate beside it has the new prices, and adds up'), await p.evaluate(() => { const n = (t) => Number((t || '0').replace(/[^\d.]/g, '')), sum = [...document.querySelectorAll('[data-po-area-sold]')].reduce((k, x) => k + n(x.textContent), 0), rest = n(document.querySelector('[data-po-rest]')?.innerText.match(/\$[\d,]+/)?.[0]); return [document.querySelector('[data-po-sold]').textContent, sum + rest, n([...document.querySelectorAll('[data-cut-now]')].find((e) => e.getClientRects().length).textContent)] }), ['$432', 49884, 49884])
+    if (!phone) await more(p, '[data-po-beside-flip]')
+    is(T('nothing was changed: not the estimate, not the PO'), [await p.evaluate(() => window.__wrote.length), await st(p, (s) => s.ipos.filter((x) => x.jobId === 'harbor').length), (await paid(p))[0]], [0, 0, phone ? '$19,603.00' : '$19,603']); await shot(p, `cut-${size}-2`)
     /* …put on the estimate: every floor line at $16, to look over first */
     await p.click(V('[data-cut-put]')); await p.waitForTimeout(700)
     is(T('on the estimate: its new total, nothing saved yet'), [await text('[data-w-total]'), await text('[data-w-cut]'), await p.evaluate(() => window.__wrote.length)], ['$49,884', 'The new price is on it. Nothing changes in QuickBooks until you save.', 0]); await shot(p, `cut-${size}-3`)
     await p.click(V('[data-w-save]')); await p.waitForTimeout(700)
     is(T('saved: each floor line at $16, the rest as it was'), await p.evaluate(() => { const l = window.__wrote[0].lines.filter((x) => x.kind === 'work'); return [[...new Set(l.filter((x) => x.item === 'Floor Tile Install').map((x) => x.rate))], [...new Set(l.filter((x) => x.item === 'Wall Tile Install').map((x) => x.rate))]] }), [[16], [22]])
-    await st(p, (s) => s.close()); await p.waitForTimeout(400); is(T('back on the PO: of the new price, nothing being tried'), [await st(p, (s) => s.modals.map((m) => m.t)), await text('[data-po-est-line]'), await p.locator(V('[data-cut-open]')).count(), await text('[data-po-share] b')], [['book'], 'Estimate #2048, $49,884', 1, '39%'])
+    await st(p, (s) => s.close()); await p.waitForTimeout(400); is(T('back on the PO: of the new price, nothing being tried'), [await st(p, (s) => s.modals.map((m) => m.t)), await text('[data-po-est-line]'), await p.locator(V('[data-cut]')).count(), (await paid(p))[1]], [['book'], 'Estimate #2048, $49,884', 0, '39%'])
     /* on everything: a line of its own */
-    await p.click(V('[data-cut-open]')); await p.waitForTimeout(150); await p.fill(V('[data-cut-v]'), '5'); await p.waitForTimeout(150); await p.click(V('[data-cut-put]')); await p.waitForTimeout(700); await p.click(V('[data-w-save]')); await p.waitForTimeout(700)
+    await more(p, '[data-cut-open]'); await p.fill(V('[data-cut-v]'), '5'); await p.waitForTimeout(150); await p.click(V('[data-cut-put]')); await p.waitForTimeout(700); await p.click(V('[data-w-save]')); await p.waitForTimeout(700)
     is(T('on everything: a Discount line'), await p.evaluate(() => { const l = window.__wrote[1].lines.at(-1); return [l.kind, l.text, l.qty, l.rate, l.amount] }), ['work', 'Discount 5%', 1, -2494.2, -2494.2])
     await shut()
 

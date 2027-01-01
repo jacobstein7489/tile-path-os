@@ -59,6 +59,10 @@ async function seedQb(p, o = {}) {
   await p.waitForTimeout(150)
 }
 const openWin = (p, w) => p.evaluate((w) => window.__store.getState().open(w), w).then(() => p.waitForTimeout(450))
+/** (Jan 1) what's under a PO's ···: opened, and that one pressed */
+const more = async (p, item) => { await p.click('[data-po-more]:visible'); await p.waitForTimeout(200); await p.click(item); await p.waitForTimeout(200) }
+/** his pay, and how much of the estimate that is, where it's on the screen: a phone's bar, big on the green, or on his line in the list */
+const paid = (p) => p.evaluate(() => { const v = (s) => [...document.querySelectorAll(s)].find((e) => e.getClientRects().length), el = v('[data-ipo-total]') || v('[data-ipo-pay]'), row = el ? '' : v('[data-crew-pick] [aria-checked=true]')?.innerText || ''; return [el ? el.innerText.trim() : (row.match(/\$[\d,.]+/) || [null])[0], ((el ? (v('[data-po-share]') || v('[data-ipo-share]'))?.innerText : row) || '').match(/\d+%/)?.[0] || null] })
 const st = (p, f, a) => p.evaluate(`(${f})(window.__store.getState(), ${JSON.stringify(a ?? null)})`)
 const shot = (p, name) => p.screenshot({ path: `${__dirname}/../pics/${name}.png` })
-module.exports = { SIZES, start, open, seedQb, openWin, st, shot, is, done, APP, PORT }
+module.exports = { more, paid, SIZES, start, open, seedQb, openWin, st, shot, is, done, APP, PORT }

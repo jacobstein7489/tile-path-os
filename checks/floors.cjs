@@ -1,5 +1,5 @@
 /* (Dec 29, 17:18) a PO floor by floor, the way the estimate is; square feet off by a percent; and a text message, when WhatsApp won't open */
-const { start, open, seedQb, openWin, shot, st, is, done, APP } = require('./lib.cjs')
+const { start, open, seedQb, openWin, shot, st, is, done, APP, more } = require('./lib.cjs')
 const NAME = { desk: 'computer', phone: 'phone' }
 ;(async () => {
   const b = await start()
@@ -29,7 +29,7 @@ const NAME = { desk: 'computer', phone: 'phone' }
     is(`${w}: each area under its floor, its name said once`, await under(), { '1st floor': ['Powder room', 'Kitchen'], '2nd floor': ['Hall bathroom', 'Master bathroom'], Basement: ['Hall bathroom', 'Playroom'] })
     await shot(p, `fl-${size}-1`)
     /* many at once: what there is to pick, and the square feet by a percent */
-    await p.click('[data-po-bulk-open]:visible'); await p.waitForTimeout(150); await p.click('[data-bulk-how] button'); await p.waitForTimeout(200)
+    await more(p, '[data-po-bulk-open]'); await p.click('[data-bulk-how] button'); await p.waitForTimeout(200)
     is(`${w}: the same way for all of them`, await p.evaluate(() => [...document.querySelectorAll('[role=option]')].map((o) => o.innerText.trim())), ['Set the rate to', 'Lower the pay by', 'Raise the pay by', 'Lower the square feet by'])
     await shot(p, `fl-${size}-2-how`)
     await p.click('[role=option]:has-text("Lower the square feet by")'); await p.waitForTimeout(120); await p.fill('[data-bulk-value]', '10'); await p.waitForTimeout(250)
@@ -49,7 +49,7 @@ const NAME = { desk: 'computer', phone: 'phone' }
     is(`${w}: David’s page, floor by floor`, his?.floors.map((x) => x[0]), ['1st floor', '2nd floor', 'Basement'])
     is(`${w}: by a percent there too`, his?.how, ['Set the rate to $', 'Lower the pay by %', 'Raise the pay by %', 'Lower the square feet by %']); is(`${w}: it fits`, his?.wide)
     await shot(p, `fl-${size}-4-david`)
-    await p.click('[data-send-to=him] button:visible'); await p.waitForTimeout(1000)
+    await p.locator('[role=dialog] button:visible:text-is("Cancel")').last().click(); await p.waitForTimeout(350); await p.click('[data-po-preview]:visible'); await p.waitForTimeout(1100)
     is(`${w}: Philip’s page too`, (await page())?.floors.map((x) => x[0]), ['1st floor', '2nd floor', 'Basement']); await shot(p, `fl-${size}-5-him`)
     await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.evaluate(() => window.__store.getState().closeAll()); await p.waitForTimeout(200)
     /* one saved before: its lines have no floor. It shows them, and keeps them when it goes */

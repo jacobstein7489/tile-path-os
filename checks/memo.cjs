@@ -1,6 +1,6 @@
 /* (Dec 30, 20:34, Jacob: "Sometimes in the memo from the estimate says marble. Marble we pay more, so I do need it to show that detail") on a PO: what the
  * memo says that matters, next to the line; the rest a tap away; marble as one of Bulk edit's kinds; the same on David's page. node checks/memo.cjs */
-const { start, open, openWin, st, is, done, APP } = require('./lib.cjs'), { seedMemo } = require('./memofix.cjs')
+const { start, open, openWin, st, is, done, APP, more } = require('./lib.cjs'), { seedMemo } = require('./memofix.cjs')
 ;(async () => {
   const b = await start(), V = (x) => `${x}:visible`
   for (const size of ['desk', 'phone']) {
@@ -21,7 +21,7 @@ const { start, open, openWin, st, is, done, APP } = require('./lib.cjs'), { seed
     await st(p, (s) => s.closeAll()); await openWin(p, { t: 'book', jobId: 'harbor' }); await p.click(V('[data-book-quote=leo]')); await p.waitForTimeout(400); is(T('kept that way'), await lines('LAUNDRY'), ['24×24'])
     await p.click(V('[data-po-more]')); await p.waitForTimeout(200); await p.click(V('[data-po-memo-flip]')); await p.waitForTimeout(250); is(T('and back'), await lines('LAUNDRY'), [''])
     /* all the marble at one rate */
-    await p.click(V('[data-po-bulk-open]')); await p.waitForTimeout(250); await p.locator(V('[data-po-bulk] [role=combobox], [data-po-bulk] button[aria-haspopup]')).first().click(); await p.waitForTimeout(300)
+    await more(p, '[data-po-bulk-open]'); await p.locator(V('[data-po-bulk] [role=combobox], [data-po-bulk] button[aria-haspopup]')).first().click(); await p.waitForTimeout(300)
     const opts = (await p.locator('[role=option]').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ')); is(T('marble is right under Everything'), opts.slice(0, 2), ['Everything 39 lines, 2,066 SF', 'Marble 5 lines, 509 SF'])
     await p.locator('[role=option]').nth(1).click(); await p.waitForTimeout(200); await p.fill(V('[data-po-bulk] input[inputmode=decimal]'), '12'); await p.waitForTimeout(250); await p.locator(V('[data-po-bulk] button')).filter({ hasText: /^Change/ }).last().click(); await p.waitForTimeout(500)
     is(T('all of it at $12, and nothing else'), await p.evaluate(() => [...document.querySelectorAll('[data-po-line]')].filter((l) => l.querySelector('[data-po-rate]')?.value === '$12').length), 5)

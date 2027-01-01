@@ -1,5 +1,5 @@
 /* An installer's PO, being made and out: picked, priced, changed many at once, sent */
-const { start, open, seedQb, openWin, st, is, done, shot } = require('./lib.cjs')
+const { start, open, seedQb, openWin, st, is, done, shot, more, paid } = require('./lib.cjs')
 const V = (s) => `${s}:visible`
 ;(async () => {
   const b = await start()
@@ -30,7 +30,13 @@ const V = (s) => `${s}:visible`
     await p.fill('[data-po-missing-rate]', '90'); await p.keyboard.press('Enter'); await p.waitForTimeout(200); await p.click('[data-rate-close]')
     const t1 = t0 + 630
     /* the estimate beside it adds up */
-    if (!phone) is(`${size}: the estimate beside it comes to the estimate`, await p.evaluate(() => { const n = (t) => Number((t || '0').replace(/[^\d.-]/g, '')); const a = [...document.querySelectorAll('[data-po-area-sold]')].reduce((k, x) => k + n(x.textContent), 0), r = n(document.querySelector('[data-po-rest]')?.lastElementChild?.previousElementSibling?.textContent); return [Math.abs(a + r - n(document.querySelector('[data-po-sold-total]').textContent)) <= 2, n(document.querySelector('[data-po-sold-total]').textContent)] }), [true, 52020])
+    /* (Jan 1) the estimate is there by area; on every line once it's asked for, and then what isn't on this PO too */
+    if (!phone) {
+      const side = () => p.evaluate(() => { const n = (t) => Number((t || '0').replace(/[^\d.-]/g, '')); return { areas: [...document.querySelectorAll('[data-po-area-sold]')].reduce((k, x) => k + n(x.textContent), 0), rest: n(document.querySelector('[data-po-rest]')?.lastElementChild?.previousElementSibling?.textContent), lines: [...document.querySelectorAll('[data-po-sold]')].filter((x) => x.textContent).length } })
+      const a = await side(); is(`${size}: the estimate is beside each area, not on every line`, [a.areas > 50000, a.lines, a.rest], [true, 0, 0])
+      await more(p, '[data-po-beside-flip]'); const c = await side(); is(`${size}: on every line when it’s asked for, and it comes to the estimate`, [Math.abs(c.areas + c.rest - 52020) <= 2, c.lines > 30], [true, true])
+      await more(p, '[data-po-beside-flip]'); is(`${size}: and off again`, (await side()).lines, 0)
+    }
     /* a rate he has a price for: asked */
     const row1 = p.locator('[data-po-line]').first()
     await row1.locator('[data-po-rate]').fill('7'); await row1.locator('[data-po-rate]').press('Enter'); await row1.locator('[data-po-rate]').blur(); await p.waitForTimeout(250)
@@ -38,7 +44,7 @@ const V = (s) => `${s}:visible`
     await p.click('[data-rate-once]'); await p.waitForTimeout(150); is(`${size}: only this PO`, [(await rates())['q-floor'], await sum()], [6, cash(t1 + 27)])
     await row1.locator('[data-po-rate]').fill('6'); await row1.locator('[data-po-rate]').blur(); await p.waitForTimeout(200); is(`${size}: back to his price: nothing to ask`, [await p.locator('[data-rate-kept]').count(), await sum()], [0, cash(t1)])
     /* many at once: all floors to $5.50 (not the shower's) */
-    await p.click('[data-po-bulk-open]'); await p.waitForTimeout(150); await p.fill('[data-bulk-value]', '5.5'); await p.waitForTimeout(200)
+    await more(p, '[data-po-bulk-open]'); await p.waitForTimeout(150); await p.fill('[data-bulk-value]', '5.5'); await p.waitForTimeout(200)
     const floors = [27, 126, 43, 40, 48, 42, 80, 63, 396, 48, 120, 35], t2 = t1 + floors.reduce((n, f) => n + f * 5.5 - f * 6, 0)
     is(`${size}: seen before it’s kept`, [await p.textContent('[data-bulk-after]'), await sum(), await p.locator('[data-po-hot]').count(), await p.textContent('[data-bulk-apply]')], [cash(t2), cash(t2) + '.00', floors.length, `Change ${floors.length} lines`])
     is(`${size}: a number being tried isn’t kept`, await st(p, (s) => Object.keys(s.jobs.harbor.qb.work || {}).length), 0)
@@ -46,7 +52,7 @@ const V = (s) => `${s}:visible`
     await p.click('[data-bulk-apply]'); await p.waitForTimeout(250); is(`${size}: kept, every one with its cents`, await sum(), cash(t2) + '.00'); is(`${size}: all of his floors: it’s his price, and it says so`, [await p.locator('[data-rate-ask]').count(), (await p.textContent('[data-rate-saved]')).replace(/Only.*/, ''), (await rates())['q-floor']], [0, 'Saved. Philip gets $5.50 for Floor Tile Install from now on.', 5.5])
     await p.click('[data-rate-undo]'); await p.waitForTimeout(200); is(`${size}: undone: the lines and his price`, [await sum(), (await rates())['q-floor']], [cash(t1), 6])
     /* a tenth of the walls' square feet off */
-    await p.click('[data-po-bulk-open]'); await p.waitForTimeout(100)
+    await more(p, '[data-po-bulk-open]'); await p.waitForTimeout(100)
     await p.click('[data-bulk-what] button'); await p.waitForTimeout(150); await p.click('[role=option]:has-text("All wall tile")'); await p.waitForTimeout(100)
     await p.click('[data-bulk-how] button'); await p.waitForTimeout(150); await p.click('[role=option]:has-text("Lower the square feet by")'); await p.waitForTimeout(100)
     await p.fill('[data-bulk-value]', '10'); await p.waitForTimeout(200)
@@ -68,9 +74,9 @@ const V = (s) => `${s}:visible`
     /* saved as a draft: the same when it’s opened again */
     if (phone) { await p.click('[data-po-more]'); await p.waitForTimeout(200) } await p.click(V('[data-book-draft]')); await p.waitForTimeout(300); await close()
     const id = await st(p, (s) => s.ipos.find((x) => x.jobId === 'harbor').id)
-    await openWin(p, { t: 'ipo', id }); is(`${size}: a draft opens where it was`, [await sum(), await p.locator('[data-book-saved]').count()], [cash(t1 + 200), 1])
+    await openWin(p, { t: 'ipo', id }); is(`${size}: a draft opens where it was`, [await sum(), await p.locator('[data-book-saved]').count()], [cash(t1 + 200), 1]); if (!phone) { is(`${size}: no list of installers on it`, await p.locator(V('[data-crew-pick]')).count(), 0); await p.click('[data-book-change]'); await p.waitForTimeout(200); is(`${size}: a tap on his name has them`, await p.locator(V('[data-crew-pick] [aria-checked=true]')).evaluateAll((l) => l.map((x) => x.dataset.bookQuote)), ['philip']); await p.click('[data-book-change]'); await p.waitForTimeout(150) }
     /* David first */
-    is(`${size}: both ways to send are on the draft`, [await p.textContent('[data-book-check]'), await p.textContent('[data-book-send]'), await p.locator('[data-book-kept]').count()], ['Send to David', 'Send to Philip · ' + cash(t1 + 200), 1])
+    is(`${size}: both ways to send are on the draft`, [await p.textContent('[data-book-check]'), await p.textContent('[data-book-send]'), await p.locator('[data-book-kept]').count()], ['Send to David', 'Send to Philip', 1]); is(`${size}: his pay is in sight, once`, [await paid(p), await p.evaluate(() => [...document.querySelectorAll('[data-ipo-total], [data-ipo-pay]')].filter((e) => e.getClientRects().length).length)], [[cash(t1 + 200), '35%'], 1])
     await p.click('[data-book-check]'); await p.waitForTimeout(350); is(`${size}: asked before it goes`, await p.textContent(V('[data-sendpo-total]')), 'Philip, ' + cash(t1 + 200))
     is(`${size}: no way to reach him: it can’t go`, await p.locator('[data-sendpo-go]').isDisabled(), true)
     await p.fill('[data-sendpo-way=wa]:visible input', '732555019'); is(`${size}: half a number can’t go`, await p.locator('[data-sendpo-go]').isDisabled(), true)
@@ -86,7 +92,7 @@ const V = (s) => `${s}:visible`
     is(`${size}: sent`, await st(p, (s) => { const x = s.ipos.find((y) => y.jobId === 'harbor'); return [x.status, !!x.check, s.prep.harbor.installer] }), ['Sent', false, 'philip'])
     /* out: changed, as the next revision */
     await close(); await openWin(p, { t: 'ipo', id }); await p.click('[data-ipo-more]'); await p.waitForTimeout(150); await p.click('[data-ipo-change]'); await p.waitForTimeout(200)
-    await p.click('[data-po-bulk-open]'); await p.waitForTimeout(100); await p.fill('[data-bulk-value]', '5'); await p.waitForTimeout(150); await p.click('[data-bulk-apply]'); await p.waitForTimeout(200)
+    await more(p, '[data-po-bulk-open]'); await p.waitForTimeout(100); await p.fill('[data-bulk-value]', '5'); await p.waitForTimeout(150); await p.click('[data-bulk-apply]'); await p.waitForTimeout(200)
     is(`${size}: his price from now on`, (await rates())['q-floor'], 5)
     await p.click('[data-ipo-send-change]'); await p.waitForTimeout(300); is(`${size}: what he gets is shown first`, await p.locator('[data-send-po=him]:visible').count(), 1)
     await p.fill('[data-sendpo-way=wa]:visible input', '7325550142').catch(() => 0); await p.click('[data-sendpo-go]'); await p.waitForTimeout(400)

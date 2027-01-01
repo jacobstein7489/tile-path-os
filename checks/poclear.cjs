@@ -1,6 +1,6 @@
 /* (Dec 30, 12:09) the PO: what's inside each choice of Bulk edit, what a line was before it was changed (and all of it back), and the
  * preview, the installer's page first */
-const { start, open, seedQb, openWin, st, shot, is, done, APP } = require('./lib.cjs')
+const { start, open, seedQb, openWin, st, shot, is, done, APP, more } = require('./lib.cjs')
 ;(async () => {
   const b = await start(), V = (x) => `${x}:visible`
   for (const size of ['desk', 'phone']) {
@@ -17,7 +17,7 @@ const { start, open, seedQb, openWin, st, shot, is, done, APP } = require('./lib
     const was0 = await sum(), notes = () => p.evaluate(() => [...document.querySelectorAll('[data-po-was]')].filter((e) => e.getBoundingClientRect().width).map((e) => e.innerText))
     is(`${size}: nothing changed, nothing said`, [await p.locator('[data-po-moved]').count(), (await notes()).length], [0, 0])
     /* ---- the choices */
-    await p.click('[data-po-bulk-open]'); await p.waitForTimeout(200); await p.click('[data-bulk-what] button'); await p.waitForTimeout(250)
+    await more(p, '[data-po-bulk-open]'); await p.click('[data-bulk-what] button'); await p.waitForTimeout(250)
     const opts = await p.evaluate(() => [...document.querySelectorAll('[role=option]')].map((o) => ({ name: o.querySelector('span span').innerText, hint: o.querySelectorAll('span span')[1]?.innerText || '', under: o.hasAttribute('data-under') })))
     is(`${size}: what All floor tile is made of is right under it`, opts.slice(1, 4).map((o) => [o.name, o.under]), [['All floor tile', false], ['Floor Tile Install', true], ['Large Format Floor Install', true]])
     is(`${size}: it adds up`, (() => { const n = (h) => Number(/([\d,]+) SF/.exec(h)[1].replace(/,/g, '')); return n(opts[2].hint) + n(opts[3].hint) === n(opts[1].hint) })(), true)
@@ -33,7 +33,7 @@ const { start, open, seedQb, openWin, st, shot, is, done, APP } = require('./lib
     is(`${size}: said once, over the lines`, (await p.textContent('[data-po-moved]')).replace(/\s+/g, ' ').trim(), `${n1} lines changed. Only you see this.Put them back`)
     is(`${size}: his prices from now on, and what they were is still said`, [await st(p, (s) => [s.rules.crewRates.philip['q-floor'], s.rules.crewRates.philip['q-lfloor']]), [...new Set(await notes())].sort()], [[5.5, 5.5], ['Was $6', 'Was $7']])
     /* the square feet too: both, on one line */
-    await p.click('[data-po-bulk-open]'); await p.waitForTimeout(150); await p.click('[data-bulk-what] button'); await p.waitForTimeout(200); await p.click('[role=option]:has-text("Everything")'); await p.waitForTimeout(100)
+    await more(p, '[data-po-bulk-open]'); await p.click('[data-bulk-what] button'); await p.waitForTimeout(200); await p.click('[role=option]:has-text("Everything")'); await p.waitForTimeout(100)
     await p.click('[data-bulk-how] button'); await p.waitForTimeout(200); await p.click('[role=option]:has-text("Lower the square feet by")'); await p.waitForTimeout(100); await p.fill('[data-bulk-value]', '5'); await p.waitForTimeout(200); await p.click('[data-bulk-apply]'); await p.waitForTimeout(350)
     const all = await notes()
     is(`${size}: how much and his rate, together`, [all.some((t) => /^Estimate 2,240 SF, 5% less · was \$7$/.test(t)), all.some((t) => /^Estimate 396 SF, 5% less · was \$6$/.test(t)), all.some((t) => /^Estimate \d+ SF, 5% less$/.test(t))], [true, true, true])
@@ -42,13 +42,13 @@ const { start, open, seedQb, openWin, st, shot, is, done, APP } = require('./lib
     await shot(p, `poclear-${size}-2`)
     /* ---- the preview: the installer's page first; only to look */
     await p.click(V('[data-po-preview]')); await p.waitForTimeout(900)
-    const see = () => p.evaluate(() => { const v = (e) => e && e.getBoundingClientRect().width > 0, d = document.querySelector('[data-sendpo-page]')?.contentDocument; return { title: [...document.querySelectorAll('[data-po-who]')].filter(v).pop()?.innerText, who: [...document.querySelectorAll('[data-see-who]')].filter(v).map((e) => [e.dataset.seeWho, e.getAttribute('aria-checked')]), hi: d?.querySelector('.hi')?.innerText || '', was: /\bWas\b/.test(d?.body?.innerText || ''), est: /estimate/i.test(d?.body?.innerText || ''), go: document.querySelectorAll('[data-sendpo-go]').length, boxes: d?.querySelectorAll('input:not([type=hidden]):not([type=radio])').length } })
-    let v = await see(); is(`${size}: preview: what he sees, first`, [v.title, v.who, /^Hi Philip, here is your PO/.test(v.hi)], ['What Philip sees', [['him', 'true'], ['check', 'false']], true])
+    const see = () => p.evaluate(() => { const v = (e) => e && e.getBoundingClientRect().width > 0, d = document.querySelector('[data-sendpo-page]')?.contentDocument; return { who: [...document.querySelectorAll('[data-see-po] [role=tab]')].filter(v).map((e) => [e.innerText, e.getAttribute('aria-selected')]), hi: d?.querySelector('.hi')?.innerText || '', was: /\bWas\b/.test(d?.body?.innerText || ''), est: /estimate/i.test(d?.body?.innerText || ''), go: document.querySelectorAll('[data-sendpo-go]').length, boxes: d?.querySelectorAll('input:not([type=hidden]):not([type=radio])').length, green: [...document.querySelectorAll('[role=dialog]')].pop().querySelectorAll('[data-po-side], [data-po-top]').length } })
+    let v = await see(); is(`${size}: preview: what the installer sees, first`, [v.who, /^Hi Philip, here is your PO/.test(v.hi)], [[['Philip', 'true'], ['David', 'false']], true])
     is(`${size}: he can’t change a number, or see what it was, or the estimate`, [v.boxes, v.was, v.est], [0, false, false]); is(`${size}: nothing goes out from a preview`, v.go, 0)
-    is(`${size}: what each can do is said`, await p.evaluate(() => [...document.querySelectorAll('[data-see-who]')].filter((e) => e.getBoundingClientRect().width).map((e) => e.innerText.replace(/\s+/g, ' '))), (t) => /only accept it, or say why not/.test(t[0]) && /change it and approve it/.test(t[1]))
+    is(`${size}: his phone with the page on it, and nothing around it`, v.green, 0)
     await shot(p, `poclear-${size}-3`)
-    await p.click(V('[data-see-who=check]')); await p.waitForTimeout(500); v = await see(); is(`${size}: and what David sees, a tap away`, [v.title, v.boxes > 10, v.was], ['What David sees', true, false]); await shot(p, `poclear-${size}-4`)
-    await p.click('[data-see-close]'); await p.waitForTimeout(300)
+    await p.click(V('[data-see-po] [role=tab]:has-text("David")')); await p.waitForTimeout(500); v = await see(); is(`${size}: and what David sees, a tap away`, [v.who.map((x) => x[1]), v.boxes > 10, v.was], [['false', 'true'], true, false]); await shot(p, `poclear-${size}-4`)
+    await p.locator('[role=dialog] [data-back]:visible, [role=dialog] [data-close]:visible').last().click(); await p.waitForTimeout(450)
     /* ---- all of it back */
     await p.click('[data-po-putback]'); await p.waitForTimeout(300); is(`${size}: asked first`, await p.evaluate(() => [...document.querySelectorAll('[role=alertdialog],[role=dialog]')].pop().innerText.replace(/\s+/g, ' ')), (t) => /Put these \d+ lines back\?/.test(t) && /estimate’s quantities and his usual prices/.test(t))
     await shot(p, `poclear-${size}-5`)

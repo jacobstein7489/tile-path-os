@@ -12,7 +12,7 @@ const { start, open, seedQb, openWin, st } = require('./lib.cjs')
   const t = async (what, f) => { const a = Date.now(); await f(); await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); console.log(what, Date.now() - a, 'ms') }
   await t('open', () => p.evaluate(() => window.__store.getState().open({ t: 'book', jobId: 'harbor' })))
   await t('pick', () => p.click('[data-book-quote=philip]:visible'))
-  await p.click('[data-po-bulk-open]'); await p.waitForTimeout(200)
+  await require('./lib.cjs').more(p, '[data-po-bulk-open]')
   await t('type a number', () => p.keyboard.type('5')); await t('type another', () => p.keyboard.type('.')); await t('and another', () => p.keyboard.type('5'))
   await t('keep it', () => p.click('[data-bulk-apply]'))
   await t('one rate', async () => { const r = p.locator('[data-po-rate]').first(); await r.fill('7'); await r.blur() })

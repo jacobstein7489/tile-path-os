@@ -63,11 +63,17 @@ clear(); await K.openedAnswer(tok, { do: 'send', ...form(['500', '1600']) }); is
 }
 /* ---- the installer answers */
 const his = O.poToken('PO-9', 'leo')
+/* (Jan 1, 11:48: "If he turns it down, why did I only get an email? All the people in the team should get, like Yakov, David, whatever") */
 clear(); await O.poAnswer(his, { answer: 'no', rev: '1', reason: 'Too far', note: 'Call me' }); const at = Date.parse(F.get('ipos', 'PO-9').answer.at)
-is('he can’t: said right then, with why', [last().id, last().answer, phones, mails[0].subject], [`ipo-PO-9-1-no-${at}`, { head: 'Leo can’t take the job', more: 'Too far. Call me' }, ['yanky-iphone', 'david-iphone'], 'Leo can’t take the job · 48 Harbor Lane'])
+is('he can’t: said right then, with why, for the whole team', [last().id, last().answer, last().team, [...phones].sort(), mails[0].subject], [`ipo-PO-9-1-no-${at}`, { head: 'Leo can’t take the job', more: 'Too far. Call me' }, true, ['david-iphone', 'yakov-android', 'yanky-iphone'], 'Leo can’t take the job · 48 Harbor Lane'])
+is('…each gets his own email, whoever sent it first, the installers none', mails.map((m) => m.to), [['yanky@tiles.example'], ['david@tiles.example'], ['yakov@tiles.example']])
+is('…by his own name, and only the office is told how much', mails.map((m) => [/Hi (\w+)/.exec(m.html)[1], /\$2,\d00/.test(m.html), /His pay/.test(m.html), /Open it in Tile OS/.test(m.html)]), [['Yanky', true, true, true], ['David', true, true, true], ['Yakov', false, false, true]])
+await R.remindNow(); is('…and it’s not said again a minute later', phones.length, 3)
+{ const keep = F.get('team', 'dg'); F.put('team', 'dg', { ...keep, status: 'off' }); F.put('rules', 'k:poCheck', { on: true, name: 'David Sample', email: 'david@tiles.example' }); clear(); po({ status: 'Sent', check: undefined }); await O.poAnswer(his, { answer: 'no', rev: '1', reason: 'Too far' })
+  is('whoever approves the POs isn’t on the team list: told too, with nothing to sign in to', mails.filter((m) => m.to[0] === 'david@tiles.example').map((m) => [/Hi David/.test(m.html), /Open it in Tile OS/.test(m.html)]), [[true, false]]); F.put('team', 'dg', keep); F.rows.splice(F.rows.findIndex((r) => r.collection === 'rules' && r.id === 'k:poCheck'), 1); po({ status: 'Sent', check: undefined }); await O.poAnswer(his, { answer: 'no', rev: '1', reason: 'Too far', note: 'Call me' }); await R.remindNow() }
 clear(); await O.poAnswer(his, { answer: 'no', rev: '1' }); is('once', [phones.length, mails.length], [0, 0])
 clear(); po({ status: 'Sent', check: undefined, log: [{ who: 'ys', text: 'Sent to Leo' }] }); await O.poAnswer(his, { answer: 'yes', rev: '1' })
-is('he accepts', [last().answer, mails[0].to], [{ head: 'Leo accepted his PO' }, ['yanky@tiles.example']])
+is('he accepts: everyone’s app and phone, one email to whoever sent it', [last().answer, last().team, [...phones].sort(), mails.map((m) => m.to)], [{ head: 'Leo accepted his PO' }, true, ['david-iphone', 'yakov-android', 'yanky-iphone'], [['yanky@tiles.example']]])
 /* ---- his name isn't on his record: it's still written like a name */
 F.put('team', 'leo', { key: 'leo', role: 'crew' }); clear(); po(); await K.openedAnswer(tok, { do: 'back', ...form(['600', '1600']), note: 'x' }); is('“leo” is Leo', last().answer.head, 'David sent back Leo’s PO'); F.put('team', 'leo', { key: 'leo', first: 'Leo', role: 'crew', email: 'leo@crew.example' })
 /* ---- one of a few who were asked */
