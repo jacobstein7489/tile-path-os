@@ -310,7 +310,7 @@ const REASONS: [RegExp, string][] = [
   [/131047|24.?hour|re-?engagement/i, "It’s been more than a day since they wrote to the office."],
   [/131049|131050|130472/, "WhatsApp held it back. It limits how many messages a person gets from companies. Try again tomorrow."],
   [/131042/, "WhatsApp says there’s a problem with how the account is paid. Check the balance in Telnyx."],
-  [/131031|\b368\b/, "WhatsApp locked the company’s account. Look in Telnyx to see why."],
+  [/131031|\b368\b/, "Meta has the company’s WhatsApp restricted. At Meta: All tools, Business Support Home, the WhatsApp account, Request review."],
   [/131021/, "It was sent to the office’s own number."],
   [/131037/, "WhatsApp hasn’t approved the company’s name yet."],
   [/133010/, "The office number isn’t connected to WhatsApp anymore. Connect it again in Settings."],
