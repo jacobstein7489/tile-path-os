@@ -52,7 +52,7 @@ F.put('diary', 'j1', [
   { id: 'd2', date: lab(-2), day: 'x', who: 'philip', by: 'yakov', rooms: [{ room: 'Boys bath', items: [{ surface: 'Floor', from: 0, to: 50 }] }] },
   { id: 'd3', date: lab(-5), day: 'x', who: 'philip', by: 'yakov', shared: { to: ['Moe'], day: iso(-5), time: '4:10 PM' }, rooms: [{ room: 'Powder room', items: [{ surface: 'Walls', from: 0, to: 85 }], media: [{ kind: 'photo', label: 'p', fileId: 'f2' }] }] },
 ])
-F.put('prep', 'j2', { targetISO: iso(3) }); F.put('bookings', 'b1', { id: 'b1', jobId: 'j2', crew: 'leo', start: iso(6), end: iso(9), label: '' })
+F.put('prep', 'j2', { targetISO: iso(3) }); F.put('bookings', 'b0', { id: 'b0', jobId: 'j2', crew: 'leo', start: iso(2), end: iso(3), label: '', status: 'pending' }); F.put('bookings', 'b1', { id: 'b1', jobId: 'j2', crew: 'leo', start: iso(6), end: iso(9), label: '' })
 const meta = (x = {}) => ({ room: 'Boys bath', surface: 'Walls', label: 'Height', from: '3 ft', to: 'Full height', sfDelta: 40, tileTag: 'T1', tileSF: 40, ipoQty: '', ipoAmount: 0, doTile: false, doIPO: false, by: 'Homeowner', estimate: 2900, ...x })
 const CO = (id, x = {}) => F.put('money', id, { id, jobId: 'j1', kind: 'change', title: `CO-00${id.slice(2)} · boys bath walls · height`, amount: 6850, step: -1, state: 'upcoming', due: 'Waiting on GC approval', note: 'Ours', log: [], meta: meta({ sent: true }), ...x })
 CO('co1'); CO('co2', { meta: meta(), amount: null }); CO('co3', { step: 0, state: 'todo' }); CO('co4', { jobId: 'jx' })
@@ -65,7 +65,7 @@ is('his link opens his, and only his: made up or someone else’s code opens not
 is('a name that’s a good many people has no page', [(await see(C.clientToken({ client: 'priv' }))).s, await C.clientLook({ client: 'priv' }), ['NJ Private Customer', 'Private customer', 'Client to confirm', 'Homeowners', ''].every(W.isMany), ['Acme Builders', 'Park Place', 'Private Label Homes LLC', 'Cash & Sons Construction'].filter(W.isMany)], [404, null, true, []])
 /* what's on it */
 const P = await see(), t = text(P.h)
-is('his projects: going, starting (the day the crew is booked), on hold; finished ones by name; one that isn’t won yet isn’t there', [/48 Harbor Lane/.test(t), t.includes(`Starts ${lab(6)}`), /5 Stop St On hold/.test(t), /Finished 1 project/.test(t) && /7 Done Court/.test(t), /3 Guess Ave/.test(t), /9 Elm/.test(t)], [true, true, true, true, false, false])
+is('his projects: going, starting (the day the crew is booked), on hold; finished ones by name; one that isn’t won yet isn’t there', [/48 Harbor Lane/.test(t), t.includes(`Starts ${lab(6)}`), /5 Stop St On hold/.test(t) && /48 Harbor Lane Toms River, NJ/.test(t), /Finished 1 project/.test(t) && /7 Done Court/.test(t), /3 Guess Ave/.test(t), /9 Elm/.test(t)], [true, true, true, true, false, false])
 is('nothing of ours: no %, no contract, no notes, no reason it’s on hold, nobody’s name, nothing that wasn’t sent to him', [/62|%/.test(t), /40,000/.test(t), /own note|Call Moe|Ours/.test(t), /deposit isn|Waiting for the GC/.test(t), /Philip|Yakov|philip/.test(t), /Half of/.test(t)], [false, false, false, false, false, false])
 is('the updates he was sent, the newest first, each with its page', [[...P.h.matchAll(/href="\/v\/j1\.(\d{4}-\d\d-\d\d)\.[\w-]{24}">([^<]+)</g)].map((m) => [m[1], m[2]])], [[[iso(-1), 'Watch the video'], [iso(-5), 'See the photos']]])
 is('room by room, in words', [/1 done, 1 tiling, 1 not started/.test(t), /Main floor, Powder room Done/.test(t), /Boys bath Tiling/.test(t), /Empty/.test(t)], [true, true, true, false])
@@ -73,7 +73,7 @@ is('what waits for his yes: the change that was sent, the estimate that was emai
 is('the change: what was planned, what’s asked, how much', /48 Harbor Lane, CO-001 Boys bath walls \$6,850 Was 3 ft Now Full height/.test(t))
 is('his invoices: what’s left to pay, late said; paid ones folded; the homeowner’s aren’t there', [/Invoices \$13,460\.50 to pay/.test(t), t.includes(`Invoice 102, was due ${lab(-3)}`), t.includes(`Invoice 103, due ${lab(12)}`), /Paid 1 invoice/.test(t), /3,333|4,444/.test(t)], [true, true, true, true, false])
 is('pay: QuickBooks’ own page, where there’s one', [...P.h.matchAll(/href="(https:\/\/connect[^"]+)"/g)].map((m) => m[1]), ['https://connect.intuit.example/pay/2'])
-is('what people typed stays words', [P.h.includes('12 Sample Road <b>'), P.h.includes('12 Sample Road &lt;b&gt;')], [false, true])
+is('what people typed stays words', [/<b>[^<]*<\/a>|Road <b>/.test(P.h), P.h.includes('&lt;b&gt;')], [false, true])
 is('the office sees the same page', text(await C.clientLook({ client: 'acme' })), t)
 noIn = true; is('a QuickBooks that won’t be asked for all at once: one at a time', text((await see()).h), t); noIn = false
 down = true; { const d = text((await see()).h); is('QuickBooks doesn’t answer: the rest of his page is there, and it says so', [/48 Harbor Lane/.test(d), /invoices can’t be shown right now/.test(d), /CO-001/.test(d)], [true, true, true]) } down = false
