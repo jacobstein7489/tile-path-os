@@ -23,6 +23,8 @@ export type CrewBill = {
   checked?: BillStamp; approved?: BillStamp; paid?: BillStamp; /** sent back to him, and why */ back?: BillStamp & { say: string };
   /** what was billed before Tile OS did this: counted, never shown as this week's */ before?: boolean;
   log?: { at: string; who: string; text: string }[];
+  /** (Dec 31) its copy in QuickBooks, once it's approved (features/qbbill): key is its own word there, error why it isn't in yet */
+  qb?: { key?: string; id?: string; doc?: string; error?: string; /** put in there by hand: that one is its copy */ hand?: boolean; /** on his POs there */ onPo?: boolean; /** it comes to something else there now */ total?: number; /** it was deleted there */ gone?: boolean };
 };
 /** the POs a bill is made from, as they're kept */
 export type PoRow = { id: string; crew: string; jobId: string; status: string; rev?: number; lines?: Line[]; changes?: { co?: string; status: string; text: string; qty: string; amount: number }[] };

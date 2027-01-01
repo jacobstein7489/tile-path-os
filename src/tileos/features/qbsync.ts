@@ -510,7 +510,11 @@ export async function startQbSync() {
   if (view.connected) startAutoScopes()
   /* (Dec 31) an installer's PO that didn't get in goes again by itself: when it's opened, every ten minutes, and the moment the app is back in
      view (sent from a phone, his WhatsApp opens over it and the phone cuts it off) */
-  const pos = (now?: boolean) => { if (view.connected) void import('./qbpo').then((m) => m.retryPOs({ now })).catch(() => undefined) }
+  const pos = (now?: boolean) => {
+    if (!view.connected) return
+    /* (his bills after his POs: each bill is on its PO there) */
+    void import('./qbpo').then((m) => m.retryPOs({ now })).catch(() => undefined).then(() => import('./qbbill')).then((m) => m.syncBills({ now })).catch(() => undefined)
+  }
   const tick = () => { if (document.visibilityState !== 'visible') return; pos(); if (seesMoney() && view.connected) void syncQb() }
   tick()
   timer = setInterval(tick, 10 * 60_000)

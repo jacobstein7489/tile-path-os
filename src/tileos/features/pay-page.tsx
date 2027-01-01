@@ -16,6 +16,7 @@ import { dayHere } from '@/lib/wajob'
 import { billAsked, billSum } from '@/lib/crewbill'
 import { sumOf } from '@/lib/poline'
 import { AskBill } from './crewbill-ui'
+import { billIsIn } from './qbbill'
 import { billCash, billJobs, billStands, billTurn, billWeeks, BILL_TAG, crewWeek, jobsSaid, noBillYet, paidBill, THIS, type CrewWeek } from './crewbills'
 
 type Tone = 'info' | 'warn' | 'bad' | 'ok' | 'neutral'
@@ -36,7 +37,7 @@ export function PayPage() {
   const s = useStore(), tiles = payWeekTiles(s)
   /* it opens where there's something to do: the oldest week with a bill waiting, else this one */
   const [sel, setSel] = React.useState(() => tiles.find((t) => t.tone === 'warn')?.key || THIS())
-  const w = tiles.find((t) => t.key === sel) || tiles[tiles.length - 1], rows = crewWeek(s, w.key), bills = rows.flatMap((r) => (r.bill ? [r.bill] : [])), toPay = bills.filter((b) => b.state === 'approved')
+  const w = tiles.find((t) => t.key === sel) || tiles[tiles.length - 1], rows = crewWeek(s, w.key), bills = rows.flatMap((r) => (r.bill ? [r.bill] : [])), /* (one in QuickBooks is paid there, and marked here by itself) */ toPay = bills.filter((b) => b.state === 'approved' && !billIsIn(b))
   return (
     <Page
       title="Installer pay"

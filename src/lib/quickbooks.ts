@@ -10,6 +10,7 @@ import { send as sendMail, mailConfigured } from "./mail.server";
 import { checkEst, jobCustomer, openEst, overIt, stillThere, writeEst, type QbIo, type WriteCustomer, type WriteEst } from "./qbestimate";
 import type { OpenEst } from "./estlines";
 import { writePo, type PoIn, type PoOut } from "./qbpo";
+import { billsNow, dropBill, writeBill, type BillAt, type BillIn, type BillOut } from "./qbbill";
 import { billMails, type BillMails } from "./qbmails";
 import { estLines } from "./estlines";
 
@@ -379,6 +380,39 @@ export const qbPushPO = createServerFn({ method: "POST" })
       const off = e?.code === "9334" || /purchase ?orders? has to be enabled/i.test(String(e?.message || ""));
       return { ok: false, ...plain(e), ...(off ? { why: "nopos" } : {}) };
     }
+  });
+
+/* ---------------- (Dec 31) installers' bills ---------------- */
+export type { BillAt, BillIn, BillOut };
+const BOOKS = ["admin", "gm", "pm", "office_coordinator", "accounting"];
+/** an installer's bill, approved here: into QuickBooks, on his POs there (lib/qbbill) */
+export const qbPushBill = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: BillIn) => {
+    if (!d?.vendorName || !d.key || !/^[\w.-]{1,80}$/.test(String(d.word || "")) || !Array.isArray(d.lines) || !d.lines.length || d.lines.length > 400) throw new Error("Nothing on the bill");
+    if (d.lines.some((l) => typeof l.amount !== "number" || !isFinite(l.amount) || l.amount <= 0)) throw new Error("A line has no amount");
+    for (const x of [d.qbId, d.vendorId, ...d.lines.flatMap((l) => [l.customerId, l.po?.id])]) if (x && !/^\d{1,20}$/.test(x)) throw new Error("Bad id");
+    return d;
+  })
+  .handler(async ({ data, context }): Promise<BillOut> => {
+    if (!(await roles(context)).some((r) => BOOKS.includes(r))) return { ok: false, why: "denied" };
+    try { return await writeBill(data, io()); } catch (e) { return { ok: false, ...plain(e) }; }
+  });
+/** taken back before it was paid: out of QuickBooks too */
+export const qbDropBill = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { id: string; word: string }) => { if (!/^\d{1,20}$/.test(String(d?.id || "")) || !/^[\w.-]{1,80}$/.test(String(d?.word || ""))) throw new Error("Bad id"); return { id: String(d.id), word: String(d.word) }; })
+  .handler(async ({ data, context }): Promise<{ ok: true } | { ok: false; why: string; detail?: string }> => {
+    if (!(await roles(context)).some((r) => BOOKS.includes(r))) return { ok: false, why: "denied" };
+    try { return await dropBill(data, io()); } catch (e) { return { ok: false, ...plain(e) }; }
+  });
+/** which of them are paid there. Read only */
+export const qbBillsAt = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((d: { ids: string[] }) => ({ ids: (Array.isArray(d?.ids) ? d.ids : []).map(String).filter((x) => /^\d{1,20}$/.test(x)).slice(0, 200) }))
+  .handler(async ({ data, context }): Promise<{ ok: true; bills: BillAt[] } | { ok: false; why: string; detail?: string }> => {
+    if (!(await roles(context)).some((r) => BOOKS.includes(r))) return { ok: false, why: "denied" };
+    try { return { ok: true, bills: data.ids.length ? await billsNow(data.ids, io()) : [] }; } catch (e) { return { ok: false, ...plain(e) }; }
   });
 
 /** a payment recorded in Tile OS goes on the invoice in QuickBooks */

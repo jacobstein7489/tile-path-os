@@ -136,6 +136,10 @@ export const REAL: {
     /** (Dec 25) an estimate marked lost in QuickBooks, or back to pending */
     /** (Dec 25) an installer's PO into QuickBooks */
     po?: (d: import('@/lib/quickbooks').PoIn) => Promise<import('@/lib/quickbooks').PoOut>
+    /** (Dec 31) an installer's bill that's approved: in, taken back out, and how it stands there (paid?). Optional: an older server doesn't have it */
+    bill?: (d: import('@/lib/quickbooks').BillIn) => Promise<import('@/lib/quickbooks').BillOut>
+    dropBill?: (d: { id: string; word: string }) => Promise<{ ok: true } | { ok: false; why: string; detail?: string }>
+    billsAt?: (ids: string[]) => Promise<{ ok: true; bills: import('@/lib/quickbooks').BillAt[] } | { ok: false; why: string; detail?: string }>
     markEstimate?: (id: string, lost: boolean, /** accepted: they said yes */ got?: boolean, /** where it stood when it was looked at */ from?: string) => Promise<{ ok: true; status: string } | { ok: false; why: string; detail?: string }>
     estimates?: (since?: string) => Promise<{ ok: true; estimates: QbEst[] } | { ok: false; why: string; detail?: string }>
     /** (Dec 27) an estimate written here: one that's there opened to be changed, what's written put there, and its PDF */

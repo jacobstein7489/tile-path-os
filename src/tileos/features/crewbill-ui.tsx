@@ -28,7 +28,10 @@ import { Gets, still, Tabs, type Seen } from './sendpo'
 import { weekPay } from './pay'
 import { PayDays } from './paydays'
 import { isOff } from './active'
-import { addBill, askBillDelete, askWords, backWords, billCash, billChecker, billPayer, billStands, billTurn, BILL_TAG, hisPos, markBill, okBill, paidBill, passBill, returnBill, THIS, unpassBill, type HisPo } from './crewbills'
+import { addBill, askWords, backWords, billCash, billChecker, billPayer, billStands, billTurn, BILL_TAG, deleteBill, hisPos, markBill, okBill, paidBill, passBill, returnBill, THIS, unpassBill, type HisPo } from './crewbills'
+import { billGoing, billIsIn, billsLive, pickBillVendor, pushBill } from './qbbill'
+import { NO_VENDOR, OFFLINE, vendorChoices } from './qbpo'
+import { SearchSelect } from '@/tileos/components/ui/select'
 
 const pctOf = (n: number, of: number) => (n / (of || 1)) * 100
 const short = (k?: string) => (k && PEOPLE[k as PersonKey]?.short) || 'The office'
@@ -144,6 +147,28 @@ function BillRow({ b, l, can, open, onOpen }: { b: CrewBill; l: BillLine; can: b
     </div>
   )
 }
+/** (Dec 31, 22:24) its copy in QuickBooks, when there's something to know: it isn't in yet, why, and the one thing to do; or it's not the same there */
+function BillQb({ b }: { b: CrewBill }) {
+  const s = useStore(), [busy, setBusy] = React.useState(false), he = short(b.crew), ask = b.qb?.error === NO_VENDOR, going = busy || billGoing(b.id)
+  const go = (f: Promise<boolean>) => { setBusy(true); void f.finally(() => setBusy(false)) }
+  const on = !b.before && ['approved', 'paid'].includes(b.state) && ['owner', 'pm', 'office', 'accounting'].includes(s.role) && billsLive()
+  /* who he could be there is read again when the app was opened since */
+  React.useEffect(() => { if (on && ask && !vendorChoices.length) go(pushBill(b.id, { again: true })) }, [on, ask, b.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!on || (b.state === 'paid' && !b.qb?.key)) return null
+  if (billIsIn(b) && !b.qb!.error) return b.qb!.total !== undefined ? <Say tone="warn" mark="qb-other">It comes to {billCash(b.qb!.total)} in QuickBooks now.</Say> : null
+  const why = b.qb?.gone ? 'It was deleted in QuickBooks.' : b.qb?.error === OFFLINE ? 'It goes in by itself when there’s internet.' : b.qb?.error ? `${b.qb.error.replace(/[.\s]+$/, '')}.` : ''
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[0.875rem] bg-warn-50 px-4 py-3 text-[0.9375rem] leading-snug text-ink" data-bill-qb={ask ? 'who' : going ? 'going' : 'out'}>
+      {ask ? <><span className="font-medium max-sm:basis-full">Who is {he} in QuickBooks?</span>
+        {going || !vendorChoices.length ? <span className="text-muted">{going ? 'One moment' : ''}</span>
+          : <span className="min-w-[15rem] flex-1 max-sm:basis-full"><SearchSelect label={`Who is ${he} in QuickBooks?`} value="" onChange={(v) => { if (v) go(pickBillVendor(b.id, v)) }} options={vendorChoices.map((v) => ({ key: v.id, label: v.name }))} placeholder="Pick him, once" search footer={{ label: `He isn’t there. Add ${he}`, onClick: () => go(pickBillVendor(b.id, 'new')) }} /></span>}</>
+        : <><span className="min-w-0 flex-1 max-sm:basis-full">{going ? 'Going into QuickBooks' : <>{!b.qb?.gone && <b className="font-semibold">Not in QuickBooks yet.</b>} {why}</>}</span>
+          {!going && <Button onClick={() => go(pushBill(b.id, { say: true }))} className="rounded-full max-sm:w-full" data-bill-qb-go>{b.qb?.gone ? 'Put it back' : b.qb?.error ? 'Try again' : 'Put it in'}</Button>}</>}
+    </div>
+  )
+}
+/** where it's paid: its own page in QuickBooks */
+const openInQb = (b: CrewBill) => { window.open(`https://app.qbo.intuit.com/app/bill?txnId=${encodeURIComponent(b.qb!.id!)}`, '_blank', 'noopener,noreferrer') }
 export function CrewBillModal({ id, level }: { id: string; level: number }) {
   const s = useStore(), b = s.bills.find((x) => x.id === id), me = meOf(s.role)
   const [open, setOpen] = React.useState(''), [back, setBack] = React.useState<string>(), [past, setPast] = React.useState(false), [days, setDays] = React.useState(false)
@@ -157,8 +182,9 @@ export function CrewBillModal({ id, level }: { id: string; level: number }) {
   const back1: OwnMsg | undefined = link && phone && back !== undefined ? { name: he, phone, text: backWords(crew, back, link) } : undefined
   /* the daily updates of that week, beside it: what the site manager saw him do */
   const calc = weekPay(s, crew, { key: b.week, label: weekSaid(b.week), dates: [0, 1, 2, 3, 4, 5].map((i) => md(addDaysIso(b.week, i))) })
+  const inQb = billIsIn(b) && billsLive() && ['owner', 'pm', 'office', 'accounting'].includes(s.role)
   const next = b.state === 'sent' ? (payer === me || checker === payer ? 'ok' : 'pass') : 'ok'
-  const says = back !== undefined ? '' : b.state === 'approved' ? `Approved ${when(b.approved!.at)} by ${short(b.approved!.by)}` : b.state === 'paid' ? (b.before ? 'Billed before' : `Paid ${md(dayHere(b.paid!.at) || TODAY)}`) : b.state === 'back' ? `${he} has it to fix` : !can ? billStands(s, b) : off ? `${off} not approved` : ''
+  const says = back !== undefined ? '' : b.state === 'approved' ? `Approved ${when(b.approved!.at)} by ${short(b.approved!.by)}${inQb ? `. In QuickBooks${b.qb!.onPo ? ', on his PO' : ''}` : ''}` : b.state === 'paid' ? (b.before ? 'Billed before' : `Paid ${md(dayHere(b.paid!.at) || TODAY)}${b.paid!.by === 'system' ? ' in QuickBooks' : ''}`) : b.state === 'back' ? `${he} has it to fix` : !can ? billStands(s, b) : off ? `${off} not approved` : ''
   const footer = back !== undefined ? (
     <form className="flex w-full flex-wrap items-center gap-2.5" onSubmit={(e) => e.preventDefault()} data-bill-back>
       <TextInput autoFocus value={back} onChange={(e) => setBack(e.target.value)} placeholder={`What should ${he} fix?`} aria-label={`What should ${he} fix`} maxLength={400} className="min-w-[14rem] flex-1 max-sm:basis-full" />
@@ -171,7 +197,7 @@ export function CrewBillModal({ id, level }: { id: string; level: number }) {
       {can && <Button onClick={() => setBack('')} className="max-sm:flex-1" data-bill-return>Send it back</Button>}
       {can && next === 'pass' && <Button variant="primary" icon={<Check />} disabled={!sum} onClick={() => passBill(b.id)} className="max-sm:flex-1" data-bill-pass>Approve {billCash(sum)}</Button>}
       {can && next === 'ok' && <Button variant="primary" icon={<Check />} disabled={!sum} onClick={() => okBill(b.id)} className="max-sm:flex-1" data-bill-ok>Approve {billCash(sum)}</Button>}
-      {b.state === 'approved' && ['owner', 'pm', 'accounting'].includes(s.role) && <><Button icon={<Undo2 />} onClick={() => unpassBill(b.id)} className="max-sm:flex-1" data-bill-undo>Undo</Button><Button variant="primary" icon={<HandCoins />} onClick={() => paidBill([b.id])} className="max-sm:flex-1" data-bill-paid>Mark it paid</Button></>}
+      {b.state === 'approved' && ['owner', 'pm', 'accounting'].includes(s.role) && <><Button icon={<Undo2 />} onClick={() => unpassBill(b.id)} className="max-sm:flex-1" data-bill-undo>Undo</Button>{inQb ? <Button variant="primary" icon={<HandCoins />} onClick={() => openInQb(b)} className="max-sm:flex-1" data-bill-pay-there>Pay it in QuickBooks</Button> : <Button variant="primary" icon={<HandCoins />} onClick={() => paidBill([b.id])} className="max-sm:flex-1" data-bill-paid>Mark it paid</Button>}</>}
     </div>
   )
   return (
@@ -180,9 +206,11 @@ export function CrewBillModal({ id, level }: { id: string; level: number }) {
       side={<div className="flex flex-col gap-6 px-3 pt-2" data-bill-pos>{money}</div>}
       sideFoot={<><div className="text-[0.9375rem] text-muted">{he}’s bill</div><div className="mt-1 font-display text-[2.25rem] font-bold leading-none tracking-[-0.02em] tnum text-ink" data-bill-sum>{billCash(sum)}</div>{asked !== sum && <div className="mt-2.5 text-[0.9375rem] text-muted" data-bill-asked>He sent {billCash(asked)}</div>}</>}
       sum={billCash(sum)} sumOf={`${he}’s bill`} note={asked !== sum ? `He sent ${billCash(asked)}` : undefined}
-      tools={['owner', 'pm', 'accounting'].includes(s.role) ? <Menu align="end" width={220} trigger={<Button iconRight={<ChevronDown className="h-4 w-4" />} className="max-sm:hidden" data-bill-more>More</Button>}><MenuItem icon={<Eye className="h-4 w-4" />} onSelect={() => s.open({ t: 'billpage', crew })} data-bill-see>What {he} sees</MenuItem><MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)}>{past ? 'Hide the history' : 'History'}</MenuItem><MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete('Delete this bill?', () => askBillDelete(b.id), `${he}, ${billCash(sum)}. What’s on it is his to bill again.`)} data-bill-delete>Delete</MenuItem></Menu> : undefined}
+      tools={['owner', 'pm', 'accounting'].includes(s.role) ? <Menu align="end" width={220} trigger={<Button iconRight={<ChevronDown className="h-4 w-4" />} className="max-sm:hidden" data-bill-more>More</Button>}><MenuItem icon={<Eye className="h-4 w-4" />} onSelect={() => s.open({ t: 'billpage', crew })} data-bill-see>What {he} sees</MenuItem><MenuItem icon={<Clock className="h-4 w-4" />} onSelect={() => setPast(!past)}>{past ? 'Hide the history' : 'History'}</MenuItem>{inQb && b.state === 'approved' && <MenuItem icon={<HandCoins className="h-4 w-4" />} onSelect={() => paidBill([b.id])} data-bill-paid-here>Mark it paid here</MenuItem>}<MenuItem danger icon={<Trash2 className="h-4 w-4" />} onSelect={() => askDelete('Delete this bill?', () => deleteBill(b.id), `${he}, ${billCash(sum)}. What’s on it is his to bill again.${!billIsIn(b) ? '' : b.state === 'paid' ? ' It’s paid in QuickBooks. That stays there.' : b.qb?.hand ? ' The one in QuickBooks stays there.' : ' It comes out of QuickBooks too.'}`)} data-bill-delete>Delete</MenuItem></Menu> : undefined}
       footer={footer}>
       <div data-bill-body={b.state}>
+        <BillQb b={b} />
+        {inQb && b.state === 'approved' && b.qb!.total === undefined && <Say mark="qb-in">Once you pay it in QuickBooks, it’s marked paid here by itself.</Say>}
         {b.state === 'back' && <Say tone="warn" mark="back">Sent back {when(b.back!.at)}{b.back!.say ? `: “${b.back!.say}”` : ''}</Say>}
         {b.note && <Say mark="note">“{b.note}”</Say>}
         <div className="flex flex-col gap-3">

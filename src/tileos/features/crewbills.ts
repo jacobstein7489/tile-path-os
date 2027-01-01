@@ -6,8 +6,11 @@ import { PEOPLE, CREWS, fmtMoney, type Job, type PersonKey } from '@/tileos/data
 import type { IPO } from '@/tileos/data/field'
 import { addDaysIso } from '@/tileos/data/calendar'
 import { TODAY } from '@/tileos/lib/today'
+import { REAL } from '@/tileos/lib/save'
+import { showPop } from '@/tileos/lib/pop'
 import { billSum, byJob, leftOf, lineFor, mondayOf, newBillId, openPos, weekSaid, type BillLine, type CrewBill, type Left, type PoRow } from '@/lib/crewbill'
 import { autoWho } from './autowho'
+import { qbLive } from './qbsync'
 
 type Look = Pick<Store, 'bills' | 'ipos' | 'jobs' | 'team' | 'rules' | 'bookings'>
 const S = () => useStore.getState()
@@ -124,14 +127,20 @@ export function passBill(id: string) {
 export function okBill(id: string) {
   const s0 = S(), b0 = find(s0, id)
   if (!b0) return
-  const me = meOf(s0.role), sum = cents(billSum(b0)), he = short(b0.crew)
+  const me = meOf(s0.role), sum = cents(billSum(b0)), he = short(b0.crew), goes = qbGoes(s0)
   s0.commit((s) => {
     const b = find(s, id)!
     if (!b.checked) b.checked = stamp(s)
     b.state = 'approved'; b.approved = stamp(s); note(b, me, `Approved ${sum}`)
     byJob(b.lines).filter((g) => s.jobs[g.jobId]).forEach((g) => { const part = billSum({ lines: g.lines }); if (part) addHist(s, g.jobId, { who: me, kind: 'money', title: `${he}’s bill approved, ${cents(part)}`, detail: g.lines.filter((l) => !l.no).map((l) => l.item).join(', '), ref: { t: 'crewbill', id } }) })
-  }, `${he}’s bill is approved`, { close: true, sub: `${sum}, to pay.` })
+  }, goes ? undefined : `${he}’s bill is approved`, { close: true, ...(goes ? { undo: false } : { sub: `${sum}, to pay.` }) })
+  if (!goes) return
+  /* (Dec 31, 22:24) and into QuickBooks by itself (features/qbbill). Undone: out of there too */
+  void import('./qbbill').then((m) => m.pushBill(id))
+  showPop({ title: `${he}’s bill is approved`, sub: `${sum}. It’s going into QuickBooks.`, undo: () => unpassBill(id) })
 }
+/** approved ones go into QuickBooks by themselves: it's connected, it's on (Settings, Automations), and whoever approves may */
+const qbGoes = (s: Store) => !!REAL.qb?.bill && qbLive() && !(s.rules.autoOff || []).includes('bill-qb') && ['owner', 'pm', 'office', 'accounting'].includes(s.role)
 export function paidBill(ids: string[]) {
   const s0 = S(), list = ids.map((id) => find(s0, id)).filter((b): b is CrewBill => b?.state === 'approved')
   if (!list.length) return
@@ -145,14 +154,22 @@ export function returnBill(id: string, say: string) {
 }
 /** a step back, when it was pressed by mistake */
 export function unpassBill(id: string) {
+  const b0 = find(S(), id), was = b0 && JSON.parse(JSON.stringify(b0)) as CrewBill, out = was?.state === 'approved' && !!was.qb?.id && !was.qb.hand
   S().commit((s) => {
     const b = find(s, id)
     if (!b) return
+    if (b.state === 'approved') delete b.qb
     if (b.state === 'paid') { b.state = 'approved'; delete b.paid } else if (b.state === 'approved') { b.state = 'checked'; delete b.approved } else if (b.state === 'checked') { b.state = 'sent'; delete b.checked }
     note(b, meOf(s.role), `Back to ${BILL_TAG[b.state].word.toLowerCase()}`)
-  }, 'Undone')
+  }, 'Undone', out ? { undo: false, sub: 'It’s out of QuickBooks too.' } : undefined)
+  if (was && out) void import('./qbbill').then((m) => m.takeOut(was))
 }
-export function askBillDelete(id: string) { S().commit((s) => { s.bills = s.bills.filter((b) => b.id !== id) }, 'Bill deleted', { close: true }) }
+/** (asked first, always: crewbill-ui) one in QuickBooks that isn't paid comes out of there too */
+export function deleteBill(id: string) {
+  const b0 = find(S(), id), was = b0 && JSON.parse(JSON.stringify(b0)) as CrewBill, out = was?.state === 'approved' && !!was.qb?.id && !was.qb.hand
+  S().commit((s) => { s.bills = s.bills.filter((b) => b.id !== id) }, 'Bill deleted', { close: true, ...(out ? { undo: false, sub: 'It’s out of QuickBooks too.' } : {}) })
+  if (was && out) void import('./qbbill').then((m) => m.takeOut(was))
+}
 
 /** the office puts one in for him (he said it on WhatsApp), or what was billed before this was here */
 export function addBill(crew: PersonKey, picks: { l: Left; much: number }[], extras: { item: string; amount: number; jobId?: string }[], o: { before?: boolean; note?: string } = {}): string | undefined {

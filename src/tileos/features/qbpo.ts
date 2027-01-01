@@ -25,6 +25,7 @@ const quiet = (id: string, f: (p: IPO) => void) => useStore.setState((s: any) =>
 export const vendorOfCrew = (s: Pick<Store, 'rules'>, crew: PersonKey) => Object.entries(s.rules.qbVendors || {}).find(([, k]) => k === crew)?.[0]
 /** who he could be there, when nobody is him for sure (asked once, on the PO): the likely ones first */
 export let vendorChoices: { id: string; name: string }[] = []
+export const setVendorChoices = (l: { id: string; name: string }[]) => { vendorChoices = l }
 /** kept on a PO that didn't get in: nobody there is him for sure, or it never got to the server. Anything else is QuickBooks' own words */
 export const NO_VENDOR = 'novendor', OFFLINE = qbWords({ why: 'offline' })
 

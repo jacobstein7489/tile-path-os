@@ -38,14 +38,14 @@ export type PoIn = {
 export type PoOut =
   | { ok: true; id: string; doc?: string; vendorId: string; /** it was there already, made by hand: this is its copy now */ linked?: boolean; /** its job isn't there any more: it's in, on no job */ nojob?: boolean; /** (tidy) left as it is there */ left?: boolean }
   | { ok: false; why: string; detail?: string; /** nobody there for sure: who he could be, the likely ones first */ vendors?: { id: string; name: string }[] };
-type Io = Pick<QbIo, "api" | "query" | "quote" | "fail">;
+export type Io = Pick<QbIo, "api" | "query" | "quote" | "fail">;
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
-const said = (e: any) => String(e?.message || "");
-const code = (e: any) => String(e?.code || "");
+export const r2 = (n: number) => Math.round(n * 100) / 100;
+export const said = (e: any) => String(e?.message || "");
+export const code = (e: any) => String(e?.code || "");
 /** what's asked for isn't in QuickBooks (deleted, or never was) */
-const gone = (e: any) => code(e) === "610" || (code(e) === "2500" && /not found/i.test(said(e))) || /object not found/i.test(said(e));
-const back = (days: number) => new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+export const gone = (e: any) => code(e) === "610" || (code(e) === "2500" && /not found/i.test(said(e))) || /object not found/i.test(said(e));
+export const back = (days: number) => new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
 
 /* ---------------- who he is there ---------------- */
 const spaced = (n: string) => ` ${n.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
@@ -53,7 +53,8 @@ const ten = (t: unknown) => String(t || "").replace(/\D/g, "").slice(-10);
 const namesOf = (v: any): string[] => [v.DisplayName, v.CompanyName, v.PrintOnCheckName, [v.GivenName, v.FamilyName].filter(Boolean).join(" ")].map((x) => String(x || "").trim()).filter(Boolean);
 const phonesOf = (v: any): string[] => [v.PrimaryPhone, v.Mobile, v.AlternatePhone].map((x) => ten(x?.FreeFormNumber)).filter((x) => x.length === 10);
 const mailsOf = (v: any): string[] => String(v.PrimaryEmailAddr?.Address || "").toLowerCase().split(/[,;\s]+/).filter(Boolean);
-async function vendorFor(d: PoIn, io: Io): Promise<{ id: string } | { ask: { id: string; name: string }[] }> {
+export type Whose = Pick<PoIn, "key" | "vendorId" | "vendorName" | "vendorPhone" | "vendorEmail" | "newVendor">;
+export async function vendorFor(d: Whose, io: Io): Promise<{ id: string } | { ask: { id: string; name: string }[] }> {
   if (d.vendorId) {
     const v = await io.api("GET", `/vendor/${d.vendorId}`).then((r) => r.Vendor, (e) => { if (gone(e)) return null; throw e; });
     if (v?.Id && v.Active !== false) return { id: String(v.Id) };
@@ -75,7 +76,7 @@ async function vendorFor(d: PoIn, io: Io): Promise<{ id: string } | { ask: { id:
 }
 
 /* ---------------- what each line goes on ---------------- */
-type Place = { item?: string; account?: string };
+export type Place = { item?: string; account?: string };
 /** marked there as bought from a vendor: the only ones QuickBooks takes on a PO */
 const buys = (i: any) => !!i?.Id && i.Active !== false && i.Type !== "Category" && !!i.ExpenseAccountRef?.value;
 const PLAIN = /^(tile )?(sub-?\s?contract\w*|install\w*|labou?r)( (labou?r|work|costs?|services?))?$/i;
@@ -101,6 +102,46 @@ async function spareFor(vendorId: string, items: () => Promise<any[]>, io: Io): 
   const one = costs.find((a) => /sub.?contract|install/i.test(String(a.Name || ""))) || costs.find((a) => /labou?r/i.test(String(a.Name || ""))) || costs[0];
   if (one?.Id) return { account: String(one.Id) };
   throw io.fail("noplace", "QuickBooks has nothing a PO can be on. Open your labor service there, tick “I purchase this product/service from a vendor”, and save");
+}
+
+/** QuickBooks won't have that product on it */
+export const NO_ITEM = /select an account|account associated|account type|marked for purchase|ItemRef|\bitem\b|product\/?\s?(or )?service/i;
+/** each line on its own product there; one that can't be on a PO or a bill, on the stand-in */
+export function placer(vendorId: string, io: Io) {
+  let spare: Place | undefined, all = false;
+  const own = new Map<string, string>();
+  /* the products, read once (a PO can have twenty different ones on it) */
+  let list: Promise<any[]> | undefined;
+  const items = () => (list ??= io.query("SELECT * FROM Item WHERE Active = true MAXRESULTS 1000").then((r) => (r.Item || []) as any[]));
+  return {
+    get all() { return all; },
+    /** none of them on its own: all on the stand-in */
+    stand: async () => { all = true; spare ??= await spareFor(vendorId, items, io); },
+    place: async (l: { itemName?: string }): Promise<Place> => {
+      const name = (l.itemName || "").trim();
+      if (name && !all) {
+        if (!own.has(name)) {
+          const leaf = name.split(":").pop()!.trim().toLowerCase(), here = await items(), byName = (x: any[]) => x.filter((i) => String(i.Name || "").trim().toLowerCase() === leaf);
+          /* more than a thousand there: that one is asked for */
+          const hits: any[] = byName(here).length || here.length < 1000 ? byName(here) : (await io.query(`SELECT * FROM Item WHERE Name = ${io.quote(name.split(":").pop()!.trim())}`)).Item || [];
+          const hit = hits.find((i) => i.FullyQualifiedName === name && buys(i)) || hits.find(buys);
+          own.set(name, hit ? String(hit.Id) : "");
+        }
+        if (own.get(name)) return { item: own.get(name) };
+      }
+      return (spare ??= await spareFor(vendorId, items, io));
+    },
+  };
+}
+/** one line there: what it's on, how many × each, whose job. QuickBooks wants how many × each to be the amount, to the cent. A sum typed in:
+ *  what one of them comes to, as fine as it takes (700 for 186 is 3.76344 each). It doesn't: it's one, at the amount.
+ *  strict (it said no to one): 1, no finer than a cent each; 2, only what comes to whole cents by itself, nothing rounded */
+export function lineOn(at: Place, amt: number, l: { n?: number; rate?: number; description: string }, strict: number, whose: Record<string, unknown>): Record<string, unknown> {
+  const fits = (x: number) => !!l.n && x > 0 && payFor(l.n, x) === amt, cut = l.n ? Math.round((amt / l.n) * 1e5) / 1e5 : 0;
+  const each = [l.rate, l.n ? r2(amt / l.n) : 0].find((x) => !!x && fits(x) && (strict < 2 || Math.abs(x * l.n! - amt) < 1e-6)) || (!strict && l.n && Math.round(cut * l.n * 100) / 100 === amt ? cut : 0), even = !!each;
+  return at.item
+    ? { Amount: amt, DetailType: "ItemBasedExpenseLineDetail", Description: l.description.slice(0, 4000), ItemBasedExpenseLineDetail: { ItemRef: { value: at.item }, Qty: even ? l.n : 1, UnitPrice: even ? each : amt, ...whose } }
+    : { Amount: amt, DetailType: "AccountBasedExpenseLineDetail", Description: l.description.slice(0, 4000), AccountBasedExpenseLineDetail: { AccountRef: { value: at.account }, ...whose } };
 }
 
 export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
@@ -135,39 +176,20 @@ export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
       if (hand) return { ok: true, id: String(hand.Id), doc: hand.DocNumber || undefined, vendorId, linked: true };
     }
   }
-  /* each line on its own product; one that can't be on a PO, on the stand-in */
-  let spare: Place | undefined, all = false, billable = true, strict = 0, doc = d.docNumber.slice(0, 21), renamed = false;
-  const own = new Map<string, string>();
-  /* the products, read once (a PO can have twenty different ones on it) */
-  let list: Promise<any[]> | undefined;
-  const items = () => (list ??= io.query("SELECT * FROM Item WHERE Active = true MAXRESULTS 1000").then((r) => (r.Item || []) as any[]));
-  const place = async (l: PoIn["lines"][number]): Promise<Place> => {
-    const name = (l.itemName || "").trim();
-    if (name && !all) {
-      if (!own.has(name)) {
-        const leaf = name.split(":").pop()!.trim().toLowerCase(), here = await items(), byName = (l: any[]) => l.filter((i) => String(i.Name || "").trim().toLowerCase() === leaf);
-        /* more than a thousand there: that one is asked for */
-        const hits: any[] = byName(here).length || here.length < 1000 ? byName(here) : (await io.query(`SELECT * FROM Item WHERE Name = ${io.quote(name.split(":").pop()!.trim())}`)).Item || [];
-        const hit = hits.find((i) => i.FullyQualifiedName === name && buys(i)) || hits.find(buys);
-        own.set(name, hit ? String(hit.Id) : "");
-      }
-      if (own.get(name)) return { item: own.get(name) };
-    }
-    return (spare ??= await spareFor(vendorId, items, io));
-  };
+  const put = placer(vendorId, io);
+  let billable = true, strict = 0, doc = d.docNumber.slice(0, 21), renamed = false;
+  /* (Dec 31) billed on already: each line stays the one his bills are on, by its words, else by where it is */
+  const had: any[] = (cur?.LinkedTxn || []).length ? (cur.Line || []).filter((l: any) => l.ItemBasedExpenseLineDetail || l.AccountBasedExpenseLineDetail) : [], ids = new Map<number, string>();
+  if (had.length) {
+    const left = [...had];
+    d.lines.forEach((l, i) => { const k = left.findIndex((x) => String(x.Description || "") === l.description); if (k >= 0) ids.set(i, String(left.splice(k, 1)[0].Id)); });
+    d.lines.forEach((_, i) => { const x = had[i]; if (!ids.has(i) && x && left.includes(x)) { ids.set(i, String(x.Id)); left.splice(left.indexOf(x), 1); } });
+  }
   const lines = async () => {
     const out: Record<string, unknown>[] = [];
-    for (const l of d.lines) {
-      const at = await place(l), amt = r2(l.amount);
-      /* QuickBooks wants how many × each to be the amount, to the cent. A sum typed in: what one of them comes to, as fine as it takes
-         (700 for 186 is 3.76344 each). It doesn't: it's one, at the amount */
-      const fits = (x: number) => !!l.n && x > 0 && payFor(l.n, x) === amt, cut = l.n ? Math.round((amt / l.n) * 1e5) / 1e5 : 0;
-      /* strict (it said no to one): 1, no finer than a cent each; 2, only what comes to whole cents by itself, nothing rounded */
-      const each = [l.rate, l.n ? r2(amt / l.n) : 0].find((x) => !!x && fits(x) && (strict < 2 || Math.abs(x * l.n! - amt) < 1e-6)) || (!strict && l.n && Math.round(cut * l.n * 100) / 100 === amt ? cut : 0), even = !!each;
-      const whose = job ? { CustomerRef: { value: job }, ...(billable ? { BillableStatus: "NotBillable" } : {}) } : {};
-      out.push(at.item
-        ? { Amount: amt, DetailType: "ItemBasedExpenseLineDetail", Description: l.description.slice(0, 4000), ItemBasedExpenseLineDetail: { ItemRef: { value: at.item }, Qty: even ? l.n : 1, UnitPrice: even ? each : amt, ...whose } }
-        : { Amount: amt, DetailType: "AccountBasedExpenseLineDetail", Description: l.description.slice(0, 4000), AccountBasedExpenseLineDetail: { AccountRef: { value: at.account }, ...whose } });
+    for (const [i, l] of d.lines.entries()) {
+      const at = await put.place(l), amt = r2(l.amount), whose = job ? { CustomerRef: { value: job }, ...(billable ? { BillableStatus: "NotBillable" } : {}) } : {}, id = ids.get(i);
+      out.push({ ...(id ? { Id: id } : {}), ...lineOn(at, amt, l, strict, whose) });
     }
     return out;
   };
@@ -189,7 +211,7 @@ export async function writePo(d: PoIn, io: Io): Promise<PoOut> {
       if (n > 5 || !code(e)) throw e;
       if (billable && /billable/i.test(t)) billable = false;
       else if (strict < 2 && (code(e) === "6070" || /unit ?price/i.test(t))) strict++;
-      else if (!all && /select an account|account associated|account type|marked for purchase|ItemRef|\bitem\b|product\/?\s?(or )?service/i.test(t)) { all = true; spare ??= await spareFor(vendorId, items, io); }
+      else if (!put.all && NO_ITEM.test(t)) await put.stand();
       else if (job && /customer|names element/i.test(t)) { job = ""; nojob = true; }
       else if (!cur && !renamed && (code(e) === "6140" || /duplicate document number/i.test(t))) { renamed = true; doc = `${d.docNumber.slice(0, 16)}-${Date.now().toString(36).slice(-4)}`; }
       else throw e;
