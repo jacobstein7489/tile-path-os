@@ -25,8 +25,9 @@ import { PhoneInput, isPhone } from './reach'
 import { isGoing, NO_VENDOR, OFFLINE, pickVendor, pushIPO, vendorChoices } from './qbpo'
 import { useQb } from './qbsync'
 import { crewFree } from './upcoming'
-import { PAY_WEEKS, PAID_EARLIER, payRow } from './pay'
-import { PAY_TAG } from './pay-page'
+import { billCash, billedOn, BILL_TAG, hisPos } from './crewbills'
+import { weekSaid } from '@/lib/crewbill'
+import { SumBar } from './greenwin'
 import { ipoTotal, poRatio, soldOf, LABOR_LINE } from './poratio'
 import { poFromEstimates, jobEsts, freeEsts, sameWork, blankPO, outOfRooms, withFloors, withFree, isFree, payKey, standIn, TRY } from './poest'
 import { noPriceYet } from '@/lib/unpaid'
@@ -729,7 +730,7 @@ function IPOWindow({ p, cut, level }: { p: IPO; cut?: boolean; level: number }) 
           {draft && bulk && <BulkBar key={bulk} rows={rows} start={bulk} onShow={setLook} onApply={(d, how) => { const was = draft; change(d.rows); shutMany(); kept.many(d, how, () => setDraft(was)) }} onClose={shutMany} />}
           {vs?.words && !bulk && <p className="mb-1 px-4 text-[0.9375rem] leading-snug text-ink-2 max-md:px-1" data-po-vs>{vs.words}. Only the office sees this.</p>}
           <PoAreas key={draft ? 'edit' : 'read'} whole={memo} was={vs?.of} lines={look?.rows || rows} changes={p.changes} beside={beside ? b1 : undefined} hot={look?.hit} locked={!!look} onChange={draft ? change : undefined} onBulk={(room) => { setLook(null); setBulk(`room:${room}`) }} find={find} folded={!draft && new Set(lines.map((l) => l.room || '')).size > 4} />
-          <IPOPay p={p} total={total} />
+          <IPOPay p={p} />
           {past && <IPOHistory p={p} />}
         </div>
       </PoShell>
@@ -785,40 +786,27 @@ function IPOHistory({ p }: { p: IPO }) {
   )
 }
 
-/** what we've paid him on this PO, week by week, from the daily updates */
-function IPOPay({ p, total }: { p: IPO; total: number }) {
+/** (Dec 31) what he billed on this PO so far, each bill's part of it, and what's left */
+function IPOPay({ p }: { p: IPO }) {
   const s = useStore()
-  if (p.status !== 'Accepted' || !['owner', 'accounting', 'pm'].includes(s.role)) return null
-  const weeks = PAY_WEEKS.map((w) => {
-    const r = payRow(s, p.crew, w)
-    const amount = r ? r.calc.lines.filter((l) => l.jobId === p.jobId).reduce((n, l) => n + (l.amount || 0), 0) : 0
-    return { w, r, amount }
-  }).filter((x) => x.amount > 0)
-  const earlier = PAID_EARLIER[p.id] || 0
-  if (!weeks.length && !earlier) return null
-  const paid = earlier + weeks.filter((x) => x.r && ['approved', 'paid'].includes(x.r.state)).reduce((n, x) => n + x.amount, 0)
+  if (p.status !== 'Accepted' || !['owner', 'accounting', 'pm', 'site'].includes(s.role)) return null
+  const list = billedOn(s, p), x = hisPos(s, p.crew).find((y) => y.p.id === p.id)
+  if (!x) return null
   return (
-    <div className="mt-6">
-      <div className="flex items-baseline justify-between">
-        <span className="text-[0.8125rem] font-medium text-muted">Weekly pay · from the daily updates</span>
-        <span className="text-[0.8125rem] tnum text-muted">Paid <b className="font-semibold text-ink">{fmtMoney(paid)}</b> of {fmtMoney(total)}</span>
+    <div className="mt-6" data-ipo-bills={list.length}>
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="text-[0.9375rem] font-semibold text-ink">Billed so far</span>
+        <span className="text-[0.875rem] tnum text-muted"><b className="font-semibold text-ink">{billCash(x.did)}</b> of {billCash(x.total)}</span>
       </div>
-      <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-wash-2"><span className="bg-ok-500" style={{ width: `${Math.min(100, (paid / total) * 100)}%` }} /></div>
+      <SumBar className="mt-2.5" parts={[{ pct: x.total ? (x.did / x.total) * 100 : 0, color: '#7fae95' }]} />
       <div className="mt-2 flex flex-col">
-        {earlier > 0 && (
-          <div className="flex items-center gap-3 border-b border-line-2 py-2.5 text-[0.875rem]">
-            <span className="flex-1 text-ink">{shiftText('Before Sep 14')} <span className="text-muted">· in QuickBooks</span></span>
-            <EstTag cat="approved" word="Paid" />
-            <span className="w-[5.625rem] text-right font-semibold tnum text-ink">{fmtMoney(earlier)}</span>
-          </div>
-        )}
-        {weeks.map(({ w, r, amount }) => (
-          <button key={w.key} onClick={() => s.open({ t: 'pay', crew: p.crew, week: w.key })} className="flex items-center gap-3 border-b border-line-2 py-2.5 text-left text-[0.875rem] last:border-0 row-hover">
-            <span className="flex-1 text-ink">Week of {w.label}</span>
-            {r && <EstTag cat={PAY_TAG[r.state].cat} word={PAY_TAG[r.state].word} />}
-            <span className="w-[5.625rem] text-right font-semibold tnum text-ink">{fmtMoney(amount)}</span>
+        {list.map(({ b, amount }) => (
+          <button key={b.id} type="button" onClick={() => s.open({ t: 'crewbill', id: b.id })} className="flex min-h-[2.75rem] items-center gap-3 border-b border-line-2 py-2 text-left text-[0.9375rem] row-hover" data-ipo-bill={b.id}>
+            <span className="min-w-0 flex-1 text-ink">{b.before ? 'Billed before' : weekSaid(b.week)}{!b.before && <span className={cn('ml-2.5 text-[0.875rem]', b.state === 'approved' || b.state === 'paid' ? 'text-ok-700' : 'text-warn-700')}>{BILL_TAG[b.state].word}</span>}</span>
+            <span className="shrink-0 text-right font-medium tnum text-ink">{billCash(amount)}</span>
           </button>
         ))}
+        {x.rest > 0 && <button type="button" onClick={() => s.open({ t: 'crewbillnew', crew: p.crew, before: !list.length })} className="min-h-[2.75rem] self-start text-[0.9375rem] font-semibold text-brand-700 hover:underline" data-ipo-bill-new>{list.length ? 'Put in a bill' : 'Billed some of it already?'}</button>}
       </div>
     </div>
   )

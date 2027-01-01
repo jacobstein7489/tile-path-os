@@ -16,11 +16,11 @@ import { curRev, revTotal, estAmount, type Estimate } from '@/tileos/data/estima
 import { catOf, estLabel } from './estimates'
 import { EstTag } from './qbestlist'
 import { ipoStatus, matStatus } from './postand'
-import { PAY_TAG } from './pay-page'
 import { dayLabel, timeLabel, CAL_TODAY } from '@/tileos/data/calendar'
 import { jobMoney, billWhere } from './job/money-tab'
 import { crewFree } from './upcoming'
-import { PAY_WEEKS, THIS_WEEK, PAY_STATE, PAID_EARLIER, payRow } from './pay'
+import { billCash, billJobs, billedOn, BILL_TAG, hisPos, jobsSaid } from './crewbills'
+import { billSum, weekSaid } from '@/lib/crewbill'
 import { TODAY } from '@/tileos/lib/today'
 import { keepCrewRates, learnFromPOs } from './crewprices'
 import { fromSays, hisPrice, kindOfWork, type HisPrice } from './hisprice'
@@ -398,12 +398,12 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
   const ipos = s.ipos.filter((p) => p.crew === id)
   const openPOs = ipos.filter((p) => p.status === 'Draft' || p.status === 'Sent')
   const poTotal = (p: (typeof ipos)[number]) => p.lines.reduce((n, l) => n + l.amount, 0) + p.changes.filter((c) => c.status !== 'pending').reduce((n, c) => n + c.amount, 0)
-  const weeks = [THIS_WEEK, ...PAY_WEEKS].map((w) => ({ w, r: payRow(s, id, w) })).filter((x) => x.r)
-  const last = payRow(s, id, PAY_WEEKS[0])
+  /* (Dec 31) his bills: what he checked off on his POs, week by week, the newest first */
+  const bills = s.bills.filter((b) => b.crew === id && !b.before).sort((a, b) => b.at.localeCompare(a.at)), last = bills[0]
+  const toBill = hisPos(s, id).reduce((n, x) => n + x.rest, 0)
   const picked = Object.entries(s.prep).filter(([, p]) => p.installer === id).map(([jid]) => s.jobs[jid]).filter((j) => j && !s.bookings.some((b) => b.crew === id && b.jobId === j.id))
   const lastUpdate = now ? s.diary[now.jobId]?.find((e) => e.who === id) : undefined
-  const earlier = ipos.reduce((n, p) => n + (PAID_EARLIER[p.id] || 0), 0)
-  const paidWeeks = weeks.filter((x) => x.r && ['approved', 'paid'].includes(x.r.state)).reduce((n, x) => n + (x.r?.owe || 0), 0)
+  const year = bills.filter((b) => (b.state === 'approved' || b.state === 'paid') && b.week.slice(0, 4) === TODAY.slice(0, 4)).reduce((n, b) => n + billSum(b), 0)
   return (
     <Profile
       level={level}
@@ -416,7 +416,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
       lines={[...(mem?.phone ? [{ icon: <Phone />, text: mem.phone, href: `tel:${mem.phone}` }] : []), ...(mem?.email ? [{ icon: <Mail />, text: mem.email, href: `mailto:${mem.email}` }] : []), ...reachLines(mem?.more), { icon: <HardHat />, text: now ? `On ${s.jobs[now.jobId]?.name} · ${now.workers || 2} people` : 'Not on a job' }, { icon: <CalendarDays />, text: free ? (free.iso === TODAY ? 'Free now' : `Free from ${shortDate(free.iso)}`) : '' }].filter((l) => l.text)}
       kpis={[
         { label: 'Working now', value: now ? s.jobs[now.jobId]?.name : 'Free', sub: now ? `${now.label} · till ${shortDate(now.end)}` : free?.iso === TODAY ? 'Ready for a job' : '', tab: 'schedule' },
-        { label: 'Last week’s pay', value: fmtMoney(last ? last.calc.total : 0), sub: last ? PAY_STATE[last.state].label : 'No work last week', tone: last?.state === 'check' ? 'bad' : undefined, tab: 'pay' },
+        { label: 'Last bill', value: last ? billCash(billSum(last)) : 'None yet', sub: last ? `${weekSaid(last.week)}, ${BILL_TAG[last.state].word.toLowerCase()}` : toBill ? `${billCash(toBill)} left to bill` : '', tab: 'pay' },
         { label: 'Installer POs', value: ipos.length, sub: openPOs.length ? `${openPOs.length} waiting for him` : `${fmtMoney(ipos.reduce((n, p) => n + poTotal(p), 0))} in all`, tone: openPOs.length ? 'warn' : undefined, tab: 'pos' },
         /* (Dec 10) his papers on file — what needs something first */
         (() => { const w = papersWord(s, id); const n = paperRows(s, id).filter((r) => r.st.key !== 'ok').length; return { label: 'Paperwork', value: w.tone ? (n === 1 ? '1 to get' : `${n} to get`) : 'All on file', sub: w.tone ? w.text : 'Insurance · comp · W-9', tone: w.tone, tab: 'papers' } })(),
@@ -426,7 +426,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
         { key: 'schedule', label: 'Schedule', count: bks.length },
         { key: 'pos', label: 'POs', count: ipos.length },
         { key: 'prices', label: 'Prices' },
-        { key: 'pay', label: 'Pay', count: weeks.length },
+        { key: 'pay', label: 'Bills', count: bills.length },
         { key: 'papers', label: 'Paperwork' },
       ]}
       tab={tab}
@@ -439,7 +439,7 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
               <OpenRow icon={<HardHat />} tone="ok" title={s.jobs[now.jobId]?.name} sub={`${now.label}${now.workers ? ` · ${now.workers} people` : ''} · ${shortDate(now.start)} – ${shortDate(now.end)}`} right={<span className="tnum text-muted">{s.jobs[now.jobId]?.pct || 0}%</span>} onClick={() => s.open({ t: 'job', id: now.jobId })} />
             ) : <div className="py-3 text-[0.875rem] text-muted">Not on a job today.</div>}
             {lastUpdate && <OpenRow icon={<FileText />} tone="neutral" title={`Last daily update · ${lastUpdate.date}`} sub={lastUpdate.rooms.map((r) => `${r.room}: ${r.items.map((i) => `${i.surface} to ${i.to}%`).join(', ')}`).join(' · ')} onClick={() => s.open({ t: 'job', id: now!.jobId, tab: 'scope' })} />}
-            {last && <OpenRow icon={<Receipt />} tone={PAY_STATE[last.state].tone === 'bad' ? 'bad' : PAY_STATE[last.state].tone === 'ok' ? 'ok' : 'warn'} title={`Pay · week of ${PAY_WEEKS[0].label}`} sub={`${PAY_STATE[last.state].label}${last.bill ? ` · his bill ${fmtMoney(last.bill.amount)}` : ''}`} right={<Money n={last.calc.total} />} onClick={() => s.open({ t: 'pay', crew: id, week: PAY_WEEKS[0].key })} />}
+            {last && last.state !== 'paid' && <OpenRow icon={<Receipt />} tone={last.state === 'approved' ? 'ok' : 'warn'} title={`His bill, ${weekSaid(last.week)}`} sub={[BILL_TAG[last.state].word, jobsSaid(billJobs(s, last))].filter(Boolean).join(' · ')} right={<Money n={billSum(last)} />} onClick={() => s.open({ t: 'crewbill', id: last.id })} />}
             {openPOs.map((p) => <OpenRow key={p.id} icon={<Package />} tone="warn" title={`${p.id} · ${s.jobs[p.jobId]?.name}`} sub={p.status === 'Draft' ? draftWords(p) : 'Sent. Waiting for his answer'} right={<Money n={poTotal(p)} />} onClick={() => s.open({ t: 'ipo', id: p.id })} />)}
             <h3 className="mb-2 mt-6 text-[0.90625rem] font-bold text-ink">Next</h3>
             {next.map((b) => <OpenRow key={b.id} icon={<CalendarDays />} tone="info" title={s.jobs[b.jobId]?.name} sub={`${b.label} · from ${shortDate(b.start)}`} onClick={() => s.open({ t: 'booking', id: b.id })} />)}
@@ -447,9 +447,9 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
             {!next.length && !picked.length && <div className="py-3 text-[0.875rem] text-muted">Nothing booked after this.</div>}
           </Section>
           <div className="flex flex-col gap-6">
-            <Section title="Paid this year">
-              <div className="text-[1.375rem] font-bold tnum text-ink">{fmtMoney(earlier + paidWeeks)}</div>
-              <div className="text-[0.78125rem] text-muted">Approved weekly pay and earlier payments in QuickBooks{smp(' · sample')}</div>
+            <Section title="Billed this year">
+              <div className="text-[1.375rem] font-bold tnum text-ink">{billCash(year)}</div>
+              <div className="text-[0.8125rem] text-muted">His bills that were approved{toBill ? `. ${billCash(toBill)} is left to bill` : ''}</div>
             </Section>
             <Section title="His prices">
               {(() => {
@@ -490,22 +490,21 @@ export function InstallerProfile({ id, level }: { id: PersonKey; level: number }
           cols={[
             { label: 'PO', cell: (p) => <Two title={`${p.id} · ${s.jobs[p.jobId]?.name}`} sub={`${p.lines.length} lines${p.changes.length ? ` · ${p.changes.length} changes` : ''}`} /> },
             { label: 'Status', w: 170, hide: 'md', cell: (p) => { const x = ipoStatus(p); return <EstTag cat={x.cat} word={x.label} /> } },
-            { label: 'Paid so far', w: 120, right: true, hide: 'lg', cell: (p) => { const paid = (PAID_EARLIER[p.id] || 0) + weeks.filter((x) => x.r && ['approved', 'paid'].includes(x.r.state)).reduce((n, x) => n + x.r!.calc.lines.filter((l) => l.jobId === p.jobId).reduce((m, l) => m + (l.amount || 0), 0), 0); return <Money n={paid} muted /> } },
+            { label: 'Billed so far', w: 120, right: true, hide: 'lg', cell: (p) => <Money n={billedOn(s, p).reduce((n, x) => n + x.amount, 0)} muted /> },
             { label: 'PO total', w: 110, right: true, cell: (p) => <Money n={poTotal(p)} /> },
           ]}
         />
       )}
       {tab === 'pay' && (
         <List
-          rows={weeks.map((x) => x.r!)}
-          keyOf={(r) => r.week.key}
-          onRow={(r) => s.open({ t: 'pay', crew: id, week: r.week.key })}
-          empty="No weekly pay yet."
+          rows={bills}
+          keyOf={(b) => b.id}
+          onRow={(b) => s.open({ t: 'crewbill', id: b.id })}
+          empty="No bills yet. He sends them from his own page."
           cols={[
-            { label: 'Week', cell: (r) => <Two title={`Week of ${r.week.label}`} sub={`${r.calc.days} days · ${r.calc.sf} SF · ${r.calc.jobs.map((j) => s.jobs[j]?.name).join(', ')}`} /> },
-            { label: 'His bill', w: 120, right: true, hide: 'md', cell: (r) => (r.bill ? <span className={cn('tnum', r.state === 'check' || r.state === 'asked' ? 'font-semibold text-bad-600' : 'text-ink-2')}>{fmtMoney(r.bill.amount)}</span> : <span className="text-[0.8125rem] text-faint">No bill</span>) },
-            { label: 'Status', w: 170, hide: 'md', cell: (r) => <EstTag cat={PAY_TAG[r.state].cat} word={PAY_TAG[r.state].word} /> },
-            { label: 'From the updates', w: 140, right: true, cell: (r) => <Money n={r.calc.total} /> },
+            { label: 'Week', cell: (b) => <Two title={weekSaid(b.week)} sub={jobsSaid(billJobs(s, b))} /> },
+            { label: 'Status', w: 170, hide: 'md', cell: (b) => <EstTag cat={BILL_TAG[b.state].cat} word={BILL_TAG[b.state].word} /> },
+            { label: 'Bill', w: 120, right: true, cell: (b) => <Money n={billSum(b)} /> },
           ]}
         />
       )}

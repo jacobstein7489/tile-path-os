@@ -24,9 +24,11 @@ import { crewLines, nextWorkDay } from './mytasks'
 import { showPop } from '@/tileos/lib/pop'
 import { PUBLISHED } from '@/tileos/lib/save'
 import { autoWho } from './autowho'
+import { billChecker, billDay, billPayer } from './crewbills'
 import { TODAY } from '@/tileos/lib/today'
 
 const S = () => useStore.getState()
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
 export interface AutoDef { key: string; who: (s: Store) => PersonKey; what: string; sub: string; /** the list's one short line (the window says it all) */ short?: string; when: (s: Store) => string; icon: React.ElementType; toggle: boolean; words: RegExp }
 /* the real people: the site manager, whoever handles accounting (the admin if nobody does), the admin */
@@ -38,11 +40,14 @@ const books = (s: Store) => roleHolder(s, 'accounting') || (onTeam(s, 'accountin
 export const AUTOS: AutoDef[] = [
   { key: 'crew-morning', short: 'Tomorrow’s crews on his Today. Send emails it to the team.', who: (s) => autoWho(s, 'crew-morning') || siteMgr(s), what: 'Crew list: where the crews are tomorrow', sub: 'On his Today every work day: each job in progress with a crew the next day, how many people already filled in. He fixes what’s different and taps Send: it’s emailed right away to the people you pick, and again at 7 AM that morning, by itself. Nothing comes up for anyone in the morning.', when: (s) => `Every work day at ${hourWords(s.rules.crewAt ?? 18)}`, icon: HardHat, toggle: true, words: /crew|people|where.*work|head ?count|tomorrow/i },
   { key: 'rounds', short: 'Each job site with work going on, in driving order, a video from each.', who: (s) => autoWho(s, 'rounds') || boss(s), what: 'Visit the jobs', sub: 'Every work day on your Today: each job site with work going on, in driving order from where you are · Google Maps through all of them, and a video from each one (it goes out on WhatsApp and stays with the project)', when: () => 'Every work day', icon: MapPinned, toggle: true, words: /visit|rounds|route|google maps|video/i },
-  { key: 'daily-update', short: 'One per job with a crew working: how far each wall and floor moved.', who: (s) => autoWho(s, 'daily-update') || siteMgr(s), what: 'Daily update for each crew on site', sub: 'One per project with a crew working. How far each wall and floor moved, with photos. It’s what installer pay is figured from.', when: () => 'Every work day', icon: ClipboardList, toggle: true, words: /daily|update|progress|how far/i },
+  { key: 'daily-update', short: 'One per job with a crew working: how far each wall and floor moved.', who: (s) => autoWho(s, 'daily-update') || siteMgr(s), what: 'Daily update for each crew on site', sub: 'One per project with a crew working. How far each wall and floor moved, with photos. It’s held beside each installer’s bill.', when: () => 'Every work day', icon: ClipboardList, toggle: true, words: /daily|update|progress|how far/i },
   /* (Dec 27) David asked for every job's update every day: one email with all of them, by itself */
   { key: 'day-mail', short: 'Every job’s update of the day, in one email. It goes by itself.', who: boss, what: 'The day’s updates, by email', sub: 'One email with every job that was updated today: what got done, its photos, and its video one tap away. It goes as soon as every job with a crew has its update, and at this hour at the latest. An update sent after that is in the next one.', when: (s) => `Every evening, by ${hourWords(s.rules.dayMail?.at ?? DAY_MAIL_AT)}`, icon: Mail, toggle: true, words: /updates?.*email|email.*updates?|evening/i },
   { key: 'delivery', short: 'On the day it’s due: all here, or short, wrong or broken.', who: (s) => matBy(s), what: 'Check in each delivery', sub: 'On the day it’s due, all here, or short, wrong or broken', when: () => 'On the delivery day', icon: Truck, toggle: false, words: /deliver|check in|arriv/i },
-  { key: 'pay-review', who: (s) => autoWho(s, 'pay-review') || boss(s), what: 'Approve installer pay for the week', sub: 'Every installer’s week from the daily updates, next to his bill', when: () => 'Every Monday', icon: HandCoins, toggle: true, words: /\bpay\b|payroll|approve/i },
+  /* (Dec 31, 16:57, Jacob) the installers' bills: asked for once a week, looked over, approved */
+  { key: 'bill-ask', short: 'One tap for each installer: his WhatsApp opens with it written.', who: (s) => autoWho(s, 'bill-ask') || billPayer(s), what: 'Ask the installers for their bills', sub: 'Once a week, for everyone who’s working and didn’t send one. He checks off what he finished on his own page, from his POs, and sends it', when: (s) => `Every ${DAYS[billDay(s)]}`, icon: HandCoins, toggle: true, words: /\bbills?\b.*(installer|sub)|how much.*bill|ask.*bill/i },
+  { key: 'bill-check', short: 'Line by line, as soon as he sends it. What isn’t done is taken off, with why.', who: (s) => billChecker(s), what: 'Check each installer’s bill', sub: 'As soon as he sends it: each line he checked off, next to his PO. Then it goes to whoever approves it', when: () => 'When he sends it', icon: ListChecks, toggle: false, words: /check.*bill|review.*bill/i },
+  { key: 'pay-review', short: 'After it’s checked. Approved, it’s ready to pay.', who: (s) => billPayer(s), what: 'Approve each installer’s bill', sub: 'After it’s checked: what’s approved, what isn’t and why, and what’s left on his PO. Approved, it’s ready to pay', when: () => 'When it’s checked', icon: HandCoins, toggle: false, words: /\bpay\b|payroll|approve/i },
   { key: 'est-final', who: (s) => companyTeam(s).final, what: 'Final review of every estimate', sub: 'When the office review is done. Approve it and it goes to the client', when: () => 'When it’s their turn', icon: BadgeCheck, toggle: false, words: /final review|review.*estimate/i },
   { key: 'est-followup', who: (s) => companyTeam(s).follow, what: 'Follow up on estimates that went out', sub: 'The client hasn’t answered. Call or email, then set the next date', when: (s) => `${s.rules.followDays ?? 3} days after it’s sent`, icon: PhoneCall, toggle: true, words: /follow.?up|estimate.*(sent|answer)/i },
   { key: 'steps', short: 'Each step lands on its person’s Today when the one before it is done.', who: boss, what: 'Getting-ready steps, in order', sub: 'Every project’s steps. Each lands on its own person’s Today when the one before it is done (Who does what)', when: () => 'When it’s their turn', icon: ListChecks, toggle: false, words: /paperwork|design meeting|site check|heights|installer|materials|tile delivery/i },
@@ -73,7 +78,9 @@ const WHO_EDIT: Record<string, { set?: (p: PersonKey | null) => void; usual?: st
   'inv-remind': { set: setWho('inv-remind', 'Invoice reminders'), usual: 'Whoever does the books' },
   'billing-day': { set: setWho('billing-day', 'Billing the week'), usual: 'Whoever does the books' },
   rounds: { set: setWho('rounds', 'Visit the jobs'), usual: 'The admin' },
-  'pay-review': { set: setWho('pay-review', 'Installer pay'), usual: 'The admin' },
+  'bill-ask': { set: setWho('bill-ask', 'Asking for the bills'), usual: 'Whoever approves them' },
+  'bill-check': { set: setWho('bill-check', 'The installers’ bills'), usual: 'The site manager' },
+  'pay-review': { set: setWho('pay-review', 'The installers’ bills'), usual: 'Whoever does the books' },
   late: { note: 'Each person gets their own. The admin’s also says who’s late on the team' },
 }
 export function toggleAuto(key: string) {
@@ -240,6 +247,8 @@ type WhenPick = { label: string; options: number[]; value: (s: Store) => number;
 const WHEN_PICK: Record<string, WhenPick> = {
   'crew-morning': { label: 'On his Today at', options: [15, 16, 17, 18, 19, 20], value: (s) => s.rules.crewAt ?? 18, words: hourWords,
     set: (h) => S().commit((st) => { st.rules.crewAt = h }, `Crew list at ${hourWords(h)}`, { sub: 'On the site manager’s Today from then, every work day.' }) },
+  'bill-ask': { label: 'Every', options: [0, 1, 2, 3, 4, 5], value: (s) => billDay(s), words: (d) => DAYS[d],
+    set: (d) => S().commit((st) => { st.rules.billDay = d }, `The bills come in on ${DAYS[d]}`) },
   'inv-remind': { label: 'A reminder every', options: [3, 5, 7, 10, 14], value: (s) => s.rules.reminderDays || 3, words: (n) => `${n} days`,
     set: (n) => S().commit((st) => { st.rules.reminderDays = n }, `Invoice reminders every ${n} days`) },
   'day-mail': { label: 'At the latest', options: [17, 18, 19, 20, 21], value: (s) => s.rules.dayMail?.at ?? DAY_MAIL_AT, words: (n) => hourWords(n),
@@ -252,7 +261,8 @@ const WHEN_WHY: Record<string, string> = {
   rounds: 'On your Today all day. Skip today takes it off until tomorrow',
   'daily-update': 'For each job with a crew working that day',
   delivery: 'Set by each delivery’s date',
-  'pay-review': 'From last week’s daily updates',
+  'bill-check': 'Right after he sends it',
+  'pay-review': 'Right after it’s checked',
   'est-final': 'Right after the office review is done',
   steps: 'Each one when the step before it is done',
   late: 'Once, on their phone',

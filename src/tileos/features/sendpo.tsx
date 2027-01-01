@@ -265,8 +265,9 @@ export function usePage(key: string, draw: (m: Pages) => string): string {
   const [m, setM] = React.useState<Pages | null>(null)
   React.useEffect(() => { let on = true; void Promise.all([import('@/lib/popage'), import('@/lib/checkpage'), import('@/lib/daypage')]).then(([a, b, c]) => { if (on) setM(() => ({ ...a, ...b, ...c })) }); return () => { on = false } }, [])
   /* to look at: nothing on it can be pressed, but an area opens */
-  return React.useMemo(() => (m ? draw(m).replace(/<script>[\s\S]*?<\/script>/g, '').replace('</head>', '<style>a,button,input,textarea,label{pointer-events:none}@media(max-width:340px){html{zoom:.8}}</style></head>') : ''), [m, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  return React.useMemo(() => (m ? still(draw(m)) : ''), [m, key]) // eslint-disable-line react-hooks/exhaustive-deps
 }
+export const still = (html: string) => html.replace(/<script>[\s\S]*?<\/script>/g, '').replace('</head>', '<style>a,button,input,textarea,label,select{pointer-events:none}@media(max-width:340px){html{zoom:.8}}</style></head>')
 export function Gets({ seen, name, html, goes, phone, full, project, sent }: { seen: Seen; name: string; html: string; goes: Goes; phone: string; full: string; project: string; /** the one that went */ sent?: Notice }) {
   return (
     <div className="flex flex-1 justify-center rounded-[1rem] bg-canvas px-4 py-5 max-sm:-mx-1 max-sm:p-0 max-sm:bg-transparent" data-gets={seen}>

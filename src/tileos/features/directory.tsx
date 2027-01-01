@@ -16,7 +16,8 @@ import { CUSTOMERS } from '@/tileos/data/jobs'
 import { allSubs, kindsOf, kindsText, SUPPLY_KINDS, designerOf, type SupplierInfo } from '@/tileos/data/directory'
 import { ITEM_TYPE_LABEL, type ItemType } from '@/tileos/data/items'
 import { crewFree } from './upcoming'
-import { PAY_WEEKS, PAY_STATE, payRow } from './pay'
+import { billCash, billsWaiting, BILL_TAG } from './crewbills'
+import { billSum } from '@/lib/crewbill'
 import { TODAY, MONDAY, addDays } from '@/tileos/lib/today'
 import { MoreReach, cleanReach, reachOk } from './reach'
 import type { Reach } from '@/tileos/data/model'
@@ -255,7 +256,9 @@ export function SubsPage() {
   const free = crewFree(s)
   const working = (c: PersonKey) => s.bookings.some((b) => b.crew === c && b.start <= TODAY && b.end >= TODAY)
   const freeSoon = (c: PersonKey) => { const f = free.find((y) => y.crew === c); return !!f && f.iso <= addDays(MONDAY, 4) }
-  const payOpenFor = (c: PersonKey) => { const r = payRow(s, c, PAY_WEEKS[0]); return !!r && !['approved', 'paid'].includes(r.state) }
+  /* (Dec 31) his bill waits for someone here */
+  const wait = billsWaiting(s), payOpenFor = (c: PersonKey) => wait.some((b) => b.crew === c)
+  const lastBill = (c: string) => s.bills.filter((b) => b.crew === c && !b.before).sort((a, b) => b.at.localeCompare(a.at))[0]
   /* (Dec 10) his papers need something: one ran out, runs out within a month, or isn't on file */
   const papersDue = (c: PersonKey) => !!papersWord(s, c).tone
   const inTab = (c: PersonKey) => tab === 'all' || tab === 'off' || (tab === 'working' ? working(c) : tab === 'free' ? freeSoon(c) : tab === 'papers' ? papersDue(c) : payOpenFor(c))
@@ -265,7 +268,7 @@ export function SubsPage() {
   const so = useSort('installers')
   const list = sortRows((tab === 'off' ? offList : live).filter((x) => inTab(x.crew as PersonKey) && (!q || PEOPLE[x.crew as PersonKey].name.toLowerCase().includes(q.toLowerCase()))), so.sort, {
     name: (x) => PEOPLE[x.crew as PersonKey]?.name, now: (x) => { const b = s.bookings.find((y) => y.crew === x.crew && y.start <= TODAY && y.end >= TODAY); return b ? s.jobs[b.jobId]?.name : undefined },
-    free: (x) => free.find((y) => y.crew === x.crew)?.iso, pos: (x) => s.ipos.filter((p) => p.crew === x.crew).length || undefined, pay: (x) => payRow(s, x.crew as PersonKey, PAY_WEEKS[0])?.calc.total || undefined,
+    free: (x) => free.find((y) => y.crew === x.crew)?.iso, pos: (x) => s.ipos.filter((p) => p.crew === x.crew).length || undefined, pay: (x) => { const b = lastBill(x.crew); return b ? billSum(b) : undefined },
   })
   const th = (k: string, kind?: SortCol['kind']) => ({ k, on: so.sort, onSort: so.toggle, kind })
   const pick = (k: typeof tab) => () => setTab(tab === k ? 'all' : k)
@@ -281,7 +284,7 @@ export function SubsPage() {
             { key: 'all', label: 'All installers', count: live.length, icon: <HardHat />, color: 'slate', on: tab === 'all', onClick: () => setTab('all') },
             { key: 'working', label: 'Working now', count: live.filter((x) => working(x.crew as PersonKey)).length, icon: <Hammer />, color: 'green', on: tab === 'working', onClick: pick('working') },
             { key: 'free', label: 'Free this week', count: live.filter((x) => freeSoon(x.crew as PersonKey)).length, icon: <CalendarCheck />, color: 'blue', on: tab === 'free', onClick: pick('free') },
-            { key: 'pay', label: 'Pay to approve', count: live.filter((x) => payOpenFor(x.crew as PersonKey)).length, icon: <HandCoins />, color: 'amber', on: tab === 'pay', onClick: pick('pay') },
+            { key: 'pay', label: 'Bills to approve', count: live.filter((x) => payOpenFor(x.crew as PersonKey)).length, icon: <HandCoins />, color: 'amber', on: tab === 'pay', onClick: pick('pay') },
             { key: 'papers', label: 'Papers to get', count: live.filter((x) => papersDue(x.crew as PersonKey)).length, icon: <ShieldCheck />, color: 'rose', on: tab === 'papers', onClick: pick('papers') },
             offBubble(offList.length, tab === 'off', pick('off')),
           ]}
@@ -290,7 +293,7 @@ export function SubsPage() {
       }
       toolbar={
         <>
-          <span className="bar-title mr-2 text-[0.9375rem] font-semibold text-ink">{{ all: 'All installers', working: 'Working now', free: 'Free this week', pay: 'Pay to approve', papers: 'Papers to get', off: 'Inactive installers' }[tab]} <span className="ml-1 text-[0.8125rem] font-semibold text-faint">{list.length}</span></span>
+          <span className="bar-title mr-2 text-[0.9375rem] font-semibold text-ink">{{ all: 'All installers', working: 'Working now', free: 'Free this week', pay: 'Bills to approve', papers: 'Papers to get', off: 'Inactive installers' }[tab]} <span className="ml-1 text-[0.8125rem] font-semibold text-faint">{list.length}</span></span>
           <ToolbarSearch value={q} onChange={setQ} placeholder="Search installers" />
         </>
       }
@@ -302,7 +305,7 @@ export function SubsPage() {
             <Th w="14.5rem" className="max-md:hidden" sort={th('now')}>Working now</Th>
             <Th w="7.5rem" className="max-lg:hidden" sort={th('free', 'date')}>Free from</Th>
             <Th w="10.5rem" className="max-md:hidden" sort={th('pos', 'num')}>Installer POs</Th>
-            <Th w="13rem" className="max-xl:hidden" sort={th('pay', 'num')}>Last week’s pay</Th>
+            <Th w="13rem" className="max-xl:hidden" sort={th('pay', 'num')}>Last bill</Th>
             <Th w="13.5rem" className="max-lg:hidden">Papers</Th>
             <Th w="3.25rem" />
           </tr>
@@ -328,7 +331,7 @@ export function SubsPage() {
                 <Td className="max-md:hidden">{now ? <span className="text-[0.875rem] text-ink-2">{s.jobs[now.jobId]?.name} {now.workers ? <span className="text-muted">· {now.workers} people</span> : null}</span> : <Status tone="ok">Free</Status>}</Td>
                 <Td className="text-[0.875rem] max-lg:hidden">{f.iso === TODAY ? 'Now' : new Date(f.iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</Td>
                 <Td className="text-[0.875rem] max-md:hidden">{ipos.length ? `${ipos.length} PO${ipos.length > 1 ? 's' : ''}${open ? ` · ${open} open` : ''}` : <span className="text-faint">None</span>}</Td>
-                <Td className="max-xl:hidden">{(() => { const r = payRow(s, crew, PAY_WEEKS[0]); return r ? <span className="inline-flex items-center gap-2 text-[0.875rem]"><span className="font-semibold tnum text-ink">{fmtMoney(r.calc.total)}</span><Status tone={PAY_STATE[r.state].tone}>{r.state === 'check' ? 'Check bill' : r.state === 'ready' ? 'To approve' : PAY_STATE[r.state].label}</Status></span> : <span className="text-[0.875rem] text-faint"></span> })()}</Td>
+                <Td className="max-xl:hidden">{(() => { const b = lastBill(crew); return b ? <span className="inline-flex items-center gap-2 text-[0.875rem]"><span className="font-semibold tnum text-ink">{billCash(billSum(b))}</span><Status tone={b.state === 'approved' || b.state === 'paid' ? 'ok' : 'warn'}>{BILL_TAG[b.state].word}</Status></span> : null })()}</Td>
                 {/* (Dec 10) his papers: what needs something first — red when one ran out */}
                 <Td className="max-lg:hidden">{(() => { const w = papersWord(s, crew); return <span className={cn('text-[0.875rem]', w.tone === 'bad' ? 'font-medium text-bad-600' : w.tone === 'warn' ? 'font-medium text-warn-700' : 'text-muted')} data-sub-papers-word={w.tone || 'ok'}>{w.text}</span> })()}</Td>
                 <Td><ActiveMenu kind="crew" id={crew} name={PEOPLE[crew].name} /></Td>

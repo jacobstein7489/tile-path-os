@@ -14,7 +14,7 @@ import { Helper } from '@/tileos/features/helper'
 import { AskIcon } from '@/tileos/features/askbutton'
 import { useStore, meOf, type Page, homeOf } from '@/tileos/store'
 import { todayCount } from '@/tileos/features/mytasks'
-import { payOpen } from '@/tileos/features/pay'
+import { billsFor, billsWaiting } from '@/tileos/features/crewbills'
 import { inboxUnread } from '@/tileos/features/inbox'
 import { billsToMake, billingOn } from '@/tileos/features/progressbill'
 import { cn } from '@/tileos/lib/utils'
@@ -131,7 +131,8 @@ function useBadges() {
   /* the same number Today shows under "To do today" — due today or late */
   const todayN = todayCount(s, role)
   const moneyTodo = s.money.filter((m) => m.state === 'todo').length + (role === 'accounting' && billingOn(s) ? billsToMake(s).length : 0)
-  const payOpenN = ['owner', 'accounting'].includes(role) ? payOpen(s).length : 0
+  /* (Dec 31) the installers' bills: the owner counts all that wait, whoever approves them only his */
+  const payOpenN = role === 'owner' ? billsWaiting(s).length : role === 'accounting' ? billsFor(s, meOf(role)).length : 0
   const inboxN = inboxUnread(s)
   const setupN = role === 'owner' || role === 'pm' ? setupLeft(s) : 0
   return (k: string) => (k === 'today' ? todayN : k === 'inbox' ? inboxN : k === 'money' && role === 'accounting' ? moneyTodo : k === 'pay' ? payOpenN : k === 'setup' ? setupN : 0)

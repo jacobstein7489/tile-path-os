@@ -2,8 +2,7 @@
  * them to check off items, which the items is going to be essentially their PO. Yaakov is going to see it, review it. He can put in comments,
  * reject, approve. And then it moves to Hodi to approve") An installer's bill: the lines of his POs he finished, or how much of one, at his PO's
  * prices. Worked out the same way on the page his link opens, in the office and on the server. No store, no server */
-import { cash, payFor, sumOf, unitOf, type Line } from "./poline";
-import { withChanges } from "./popage";
+import { payFor, sumOf, unitOf, withChanges, type Line } from "./poline";
 
 /** one line of his bill */
 export type BillLine = {
@@ -123,4 +122,3 @@ export function byJob<T extends { jobId?: string }>(lines: T[]): { jobId: string
 export const openPos = <P extends PoRow>(pos: P[], crew: string): P[] => pos.filter((p) => p.crew === crew && p.status === "Accepted");
 /** a new bill's id: his, this week's; a second one that week has its own */
 export function newBillId(crew: string, week: string, bills: Pick<CrewBill, "id">[]): string { let id = `${crew}.${week}`; for (let i = 2; bills.some((b) => b.id === id); i++) id = `${crew}.${week}.${i}`; return id; }
-export const billSays = (n: number) => cash(n);

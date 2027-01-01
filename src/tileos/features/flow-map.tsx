@@ -186,7 +186,7 @@ function WhereThingsLive() {
   const SIDE = [
     { page: 'today' as Page, icon: CalendarCheck, title: 'Today', what: 'Only what’s yours. Overdue, today, this week: tasks, checklist steps that are your turn, meetings.' },
     { page: 'pos' as Page, icon: PackageCheck, title: 'Purchase orders', what: 'What we buy. Supplier POs and installer POs.' },
-    { page: 'pay' as Page, icon: HandCoins, title: 'Installer pay', what: 'Every Monday: each installer’s week from the daily updates, checked against his bill.' },
+    { page: 'pay' as Page, icon: HandCoins, title: 'Installer pay', what: 'Every week each installer checks off what he finished on his POs. The site manager looks it over, then it’s approved to pay.' },
     { page: 'money' as Page, icon: Receipt, title: 'Billing', what: 'What we bill. Every invoice with its number, until it’s paid.' },
     { page: 'clients' as Page, icon: Users, title: 'People', what: 'Clients, designers, installers and suppliers.' },
   ]

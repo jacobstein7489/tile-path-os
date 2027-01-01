@@ -63,7 +63,7 @@ export function runTaskAction(t: Task) {
   if (kind.startsWith('heights:')) return s.open({ t: 'heights', jobId: kind.slice(8), taskId: t.id })
   /* a custom stone curb to measure: its room's finish, where the measurements go in */
   if (kind.startsWith('curb:')) return s.open({ t: 'roomfinish', jobId: t.jobId, room: kind.slice(5) })
-  if (kind.startsWith('pay:')) { const [, crew, week] = kind.split(':'); return s.open({ t: 'pay', crew, week }) }
+  if (kind.startsWith('pay:')) { s.closeAll(); return s.go({ page: 'pay' }) }
   /* (Dec 10) over the installer budget: his PO, where the meter is */
   if (kind.startsWith('budget:')) { const jid = kind.slice(7); const p = [...s.ipos].reverse().find((x) => x.jobId === jid && !x.extra && (x.status === 'Sent' || x.status === 'Accepted')); return p ? s.open({ t: 'ipo', id: p.id }) : s.open({ t: 'job', id: jid, tab: 'billing' }) }
   /* (Dec 10) an installer's paper runs out: put the new one on file */

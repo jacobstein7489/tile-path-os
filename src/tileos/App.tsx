@@ -81,7 +81,8 @@ import { JobContactModal } from '@/tileos/features/jobcontacts'
 import { FlowPage } from '@/tileos/features/flow-map'
 import { SettingsPage, AddPersonModal, InviteModal } from '@/tileos/features/settings'
 import { CrewView } from '@/tileos/features/crew'
-import { PayPage, PayModal, PayWeekModal } from '@/tileos/features/pay-page'
+import { PayPage, PayWeekModal } from '@/tileos/features/pay-page'
+import { BillNewModal, BillPageModal, CrewBillModal } from '@/tileos/features/crewbill-ui'
 import { ProgressModal } from '@/tileos/features/progress-page'
 import { IncomingWatcher } from '@/tileos/features/incoming'
 import { DidItModal } from '@/tileos/features/didit'
@@ -272,7 +273,9 @@ function ModalSwitch({ m, level }: { m: any; level: number }) {
     case 'reportshort': return <ReportShortModal jobId={m.jobId} room={m.room} surface={m.surface} level={level} />
     case 'record': return <RecordModal jobId={m.jobId} type={m.type} where={m.where} title={m.title} meetKind={m.meetKind} forTask={m.forTask} level={level} />
     case 'event': return <EventModal id={m.id} level={level} notes={!!m.notes} />
-    case 'pay': return <PayModal crew={m.crew} week={m.week} level={level} />
+    case 'crewbill': return <CrewBillModal id={m.id} level={level} />
+    case 'billpage': return <BillPageModal crew={m.crew} level={level} />
+    case 'crewbillnew': return <BillNewModal crew={m.crew} before={m.before} level={level} />
     case 'layout': return <LayoutModal jobId={m.jobId} room={m.room} surface={m.surface} tile={m.tile} level={level} />
     case 'layouts': return <LayoutsModal jobId={m.jobId} level={level} />
     case 'scopetalk': return <ScopeTalkModal jobId={m.jobId} room={m.room} level={level} />

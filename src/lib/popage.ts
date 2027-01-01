@@ -150,8 +150,7 @@ const answers = (o: { no: string; why: string[]; whyHint: string; keep: string; 
 const again = (o: { changed?: boolean; failed?: boolean }, changed: string, failed: string) => `${o.changed ? `<div class="said new">${changed}</div>` : ""}${o.failed ? `<div class="said new">${failed}</div>` : ""}`;
 
 /* ---------------- his PO ---------------- */
-/** everything he's paid for: its lines, and what was added since that he said yes to */
-export const withChanges = (p: { lines?: Line[]; changes?: { status: string; text: string; qty: string; amount: number }[] }): Line[] => [...(p.lines || []), ...(p.changes || []).filter((c) => c.status !== "pending").map((c) => ({ item: c.text, qty: c.qty, amount: c.amount }))];
+export { withChanges } from "./poline";
 /** its lines as he reads them: how much of it, and his price for it */
 export const hisLines = (ls: Line[]): PoPage["lines"] => ls.map((l) => ({ ...(l.room ? { room: String(l.room) } : {}), ...(l.floor ? { floor: String(l.floor) } : {}), ...(l.note ? { note: String(l.note) } : {}), ...(l.about ? { about: String(l.about) } : {}), ...(l.free && !l.amount ? { free: true } : {}), item: String(l.item || "Work"), qty: String(l.qty || ""), ...(l.rate && l.qty ? { rate: Number(l.rate) } : {}), amount: Number(l.amount) || 0 }));
 export function renderPO(p: PoPage, o: { changed?: boolean; failed?: boolean } = {}): string {

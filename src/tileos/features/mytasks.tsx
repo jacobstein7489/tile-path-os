@@ -21,8 +21,8 @@ import { REPEAT_LABEL, type Task, type TaskType } from '@/tileos/data/work'
 import { runTaskAction, setPunchOwner, checkAllPunch } from './flows'
 import { eventWhen } from './agenda'
 import { timeLabel, rangeLabel, parseTime, dayLabel, type CalEvent } from '@/tileos/data/calendar'
-import { payDue } from './pay-page'
-import { payOpen, PAY_WEEKS } from './pay'
+import { billAsker, billCash, billJobs, billsFor, billsToAsk, jobsSaid } from './crewbills'
+import { billSum as crewBillSum } from '@/lib/crewbill'
 import { billsToMake, billTotal, billingOn, LAST_WEEK } from './progressbill'
 import { LinkedPO, poOfTask } from './linkedpo'
 import { lineWords as oneLineWords, handMade, fitLine } from './shortnames'
@@ -1155,26 +1155,44 @@ function RoundsRow() {
   )
 }
 
-function PayRow() {
-  const s = useStore()
-  const open = payOpen(s)
-  if (!open.length) return null
-  const off = open.filter((r) => r.state === 'check')
-  const total = open.reduce((n, r) => n + r.owe, 0)
-  const go = () => s.open({ t: 'payweek' })
+/** (Dec 31, 16:57, Jacob: "Yaakov is going to see it, review it… then it moves to Hodi to approve") an installer's bill, on the Today of whoever it's
+ *  waiting for: how much, for which jobs */
+function CrewBillRow({ id }: { id: string }) {
+  const s = useStore(), b = s.bills.find((x) => x.id === id)
+  if (!b) return null
+  const he = PEOPLE[b.crew as PersonKey]?.short || 'His', go = () => s.open({ t: 'crewbill', id }), names = billJobs(s, b), what = b.state === 'sent' ? 'Check' : 'Approve'
   return (
     <TodoRow
       kind="Installer pay"
       onClick={go}
+      rowId={`cb:${id}`}
       icon={<HandCoins />}
-      /* (Dec 9) its name only — which week, how many, how much: in its window (and when you point at it) */
-      title="Installer pay"
-      detail={`Week of ${PAY_WEEKS[0].label} · ${off.length ? `${off.length} bill doesn’t match · ` : ''}${open.length} installers · ${fmtMoney(total)} · from the daily updates`}
-      project="All projects"
-      when="Anytime"
-      whenTone="quiet"
-      action={<Button size="sm" className={TBTN} onClick={go}>Review</Button>}
-      remind={{ what: `Installer pay · week of ${PAY_WEEKS[0].label}`, open: { t: 'payweek' } }}
+      title={`${what} ${he}’s bill`}
+      detail={[billCash(crewBillSum(b)), names.join(', '), b.checked ? `${PEOPLE[b.checked.by as PersonKey]?.short || 'The office'} checked it` : ''].filter(Boolean).join(' · ')}
+      sum={billCash(crewBillSum(b))}
+      project={jobsSaid(names) || 'Extra work'}
+      when="Today"
+      action={<Button size="sm" className={TBTN} onClick={go} data-bill-row={id}>{what}</Button>}
+      remind={{ what: `${what} ${he}’s bill, ${billCash(crewBillSum(b))}`, open: { t: 'crewbill', id } }}
+    />
+  )
+}
+/** the day the bills come in: ask whoever is working and didn't send his */
+function AskBillsRow() {
+  const s = useStore(), n = billsToAsk(s).length, go = () => s.open({ t: 'payweek' })
+  if (!n) return null
+  return (
+    <TodoRow
+      kind="Installer pay"
+      onClick={go}
+      rowId="billask"
+      icon={<HandCoins />}
+      title="Ask for this week’s bills"
+      detail="His WhatsApp opens with it written. He checks off his work on his page."
+      project={`${n} ${n === 1 ? 'installer' : 'installers'}`}
+      when="Today"
+      action={<Button size="sm" className={TBTN} onClick={go} data-bills-ask-row>Ask</Button>}
+      remind={{ what: 'Ask the installers for this week’s bills', open: { t: 'payweek' } }}
     />
   )
 }
@@ -1325,7 +1343,7 @@ export function staleFollowUp(s: Pick<Store, 'estimates'>, t: Task) {
 const followDue = (t: Task) => t.state === 'waiting' && (isoFromLabel(t.followUp) || '9') <= TODAY
 
 /* ================= what's on someone's plate: one list, used for the page and the sidebar count ================= */
-export type PlateItem = { /** (Dec 21) the to-dos done at one house, one line: go once, do them all */ house?: boolean; key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'pay' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review' | 'asks' | 'noanswer'; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number; /** (Dec 23) given to them since you last looked over their list (or today) */ fresh?: number }; /** (Dec 23) something of someone else's set for a time, over an hour ago, nobody said if it happened (features/didit) */ na?: Appt; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean; /** (Dec 28) one line for many (the jobs to visit): how many are left */ n?: number }
+export type PlateItem = { /** (Dec 21) the to-dos done at one house, one line: go once, do them all */ house?: boolean; key: string; b: Bucket; iso?: string; time?: number | null; kind: 'task' | 'daily' | 'crew' | 'rounds' | 'crewbill' | 'billask' | 'bill' | 'meet' | 'step' | 'checkin' | 'dailies' | 'trips' | 'steps' | 'todos' | 'review' | 'asks' | 'noanswer'; /** (Dec 31) an installer's bill */ bill?: string; t?: Task; /** (Dec 8) someone else's to-dos, one line: how many on their Today, how many late */ rv?: { n: number; late: number; /** (Dec 23) given to them since you last looked over their list (or today) */ fresh?: number }; /** (Dec 23) something of someone else's set for a time, over an hour ago, nobody said if it happened (features/didit) */ na?: Appt; d?: DailyItem; /** one row for many: the day's daily updates */ ds?: DailyItem[]; /** one row for many: what to bring to the jobs */ ts?: Task[]; /** one row for many: the same step on many projects */ vs?: { job: Job; v: StepView }[]; e?: CalEvent; job?: Job; v?: StepView; who?: PersonKey; ci?: { who: PersonKey; items: CheckItem[] }; /** its person starred it — on top, its own line (never folded in with others) */ starred?: boolean; /** (Dec 9) an every-day line someone marked urgent for today: on top, in bold */ hot?: boolean; /** (Dec 28) one line for many (the jobs to visit): how many are left */ n?: number }
 const AHEAD = 21
 /** everything that's mine: tasks, the daily updates I send, the pay week, my meetings, checklist steps that are my turn */
 export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateItem[] {
@@ -1357,8 +1375,10 @@ export function plateOf(s: Store, role: Role, person?: PersonKey | null): PlateI
   const dailyTo = autoWho(s, 'daily-update')
   ;(dailyTo ? (me === dailyTo ? dailyDue(s, 'site') : []) : dailyDue(s, role)).forEach((d) => { const who = dailyTo || siteOf(s, s.jobs[d.jobId]); out.push(d.missed ? { key: `dm${d.jobId}:${d.missed}`, b: 'overdue', iso: d.missed, time: null, kind: 'daily', d, who } : { key: 'd' + d.jobId, b: 'today', iso: TODAY, time: 17 * 60, kind: 'daily', d, who }) })
   /* (whoever's list it is — the same line on the admin's Everyone as on their own phone) */
-  const payTo = autoWho(s, 'pay-review')
-  if ((payTo ? me === payTo : role === 'owner' || (role === 'pm' && (!me || me === meOf('owner')))) && payDue(s)) out.push({ key: 'pay', b: 'today', iso: TODAY, time: null, kind: 'pay', who: me || meOf('owner') })
+  /* (Dec 31) the installers' bills waiting for this person, and on the day they come in: asking for the ones that didn't */
+  const mine = me || meOf(role)
+  billsFor(s, mine).forEach((b) => out.push({ key: `cb:${b.id}`, b: 'today', iso: TODAY, time: null, kind: 'crewbill', bill: b.id, who: mine }))
+  if (billAsker(s) === mine && billsToAsk(s).length) out.push({ key: 'billask', b: 'today', iso: TODAY, time: null, kind: 'billask', who: mine })
   const billTo = autoWho(s, 'billing-day')
   if ((billTo ? me === billTo : role === 'accounting') && billingOn(s) && billsToMake(s).length) out.push({ key: 'bill', b: 'today', iso: TODAY, time: null, kind: 'bill', who: me || meOf('accounting') })
   /* the admin's: who on the team to check in on — late past the company's line: one line a person */
@@ -1956,7 +1976,8 @@ function PlateRowIn({ x, showOwner, followed, overdue }: { x: PlateItem; showOwn
   if (x.kind === 'review') return <ReviewRow x={x} />
   if (x.kind === 'crew') return <CrewRow />
   if (x.kind === 'rounds') return <RoundsRow />
-  if (x.kind === 'pay') return <PayRow />
+  if (x.kind === 'crewbill') return <CrewBillRow id={x.bill!} />
+  if (x.kind === 'billask') return <AskBillsRow />
   if (x.kind === 'bill') return <BillRow />
   const late = overdue ? { text: lateBy(x.iso), tone: 'bad' as const } : undefined
   if (x.kind === 'step') return <StepRowToday job={x.job!} v={x.v!} showOwner={showOwner} when={late} flag={x.v?.state === 'bad' ? 'Problem' : undefined} />
@@ -3340,9 +3361,9 @@ export function taskOrigin(t: Task): string {
  * day — so they had no Urgent. Now the admin, looking at someone's list, taps one: Remind them, or Urgent — on top of
  * their Today, in bold, for that day (sent or done, it's off their Today anyway). They get a note either way */
 /** the every-day lines that can be made urgent for someone */
-const EVERYDAY = new Set(['crew', 'daily', 'dailies', 'rounds', 'pay', 'bill', 'trips'])
+const EVERYDAY = new Set(['crew', 'daily', 'dailies', 'rounds', 'billask', 'bill', 'trips'])
 /** which line it is, the same every day it's there: a daily update is "the daily updates", whichever day or project */
-export const hotId = (x: Pick<PlateItem, 'kind' | 'key'>) => (x.kind === 'daily' || x.kind === 'dailies' ? 'daily' : ['crew', 'rounds', 'pay', 'bill'].includes(x.kind) ? x.kind : x.key)
+export const hotId = (x: Pick<PlateItem, 'kind' | 'key'>) => (x.kind === 'daily' || x.kind === 'dailies' ? 'daily' : ['crew', 'rounds', 'billask', 'bill'].includes(x.kind) ? x.kind : x.key)
 export const isHot = (s: Pick<Store, 'rules'>, who: string | null | undefined, id: string) => !!who && s.rules.hot?.[`${who}|${id}`]?.on === TODAY
 export function setHot(who: PersonKey, id: string, what: string, on: boolean, open?: { t: string; [k: string]: any }, jobId?: string) {
   const st = useStore.getState()

@@ -195,6 +195,8 @@ export function worthABuzz(n: Notice, role?: string): boolean {
   if (n.wa) return !n.wa.echo;
   const t = String(n.text || "");
   if (/^(?:New|Urgent|Note) from /.test(t) || /^\S+ (?:reminded you|sent you a list|needs you to pick up)\b/.test(t) || (/ needs .+ at .+ · by /.test(t) && !!n.for)) return true;
+  /* (Dec 31) an installer's bill, for whoever approves it next */
+  if (n.open?.t === "crewbill" && n.for) return true;
   return ["owner", "pm", "office"].includes(role || "") && (n.open?.t === "ipo" || n.open?.t === "book");
 }
 /** when an update was made: its id carries the moment ("nd1764851234567", "nm" + the moment in base 36) — else nothing */

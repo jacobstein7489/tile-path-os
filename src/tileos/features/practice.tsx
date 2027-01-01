@@ -221,7 +221,7 @@ export function PracticeTab() {
   ]
   const steps: { icon: React.ElementType; title: string; sub: string; btn: string; run: () => void }[] = early ? startSteps : [
     { icon: ClipboardList, title: `1 · The daily update · as ${site ? PEOPLE[site]?.short : 'the site manager'}`, sub: 'His Today has “Daily update · Practice · 12 Test Lane”. Move a wall or floor (say the shower floor to 100%), add a photo, send it. You come back with “Back to me” on top.', btn: `See it as ${site ? PEOPLE[site]?.short : 'the site manager'}`, run: asSite },
-    { icon: HandCoins, title: `2 · Installer pay · ${job?.crew ? PEOPLE[job.crew]?.short : 'his'} week`, sub: 'Installer pay works out his week from the updates: square feet that moved × the rate on his PO. Today’s update shows up there as soon as it’s sent.', btn: 'Open installer pay', run: () => S().go({ page: 'pay' }) },
+    { icon: HandCoins, title: `2 · Installer pay · ${job?.crew ? PEOPLE[job.crew]?.short : 'his'} bill`, sub: 'He checks off what he finished on his PO, on his own page, and sends his bill. It’s looked over line by line, then approved to pay.', btn: 'Open installer pay', run: () => S().go({ page: 'pay' }) },
     { icon: Receipt, title: '3 · Billing. What the client owes for the work', sub: 'Billing → Progress: last week’s work on this project is ready to bill, figured the same way from the updates. This week’s keeps adding up as updates come in.', btn: 'Open billing', run: () => S().go({ page: 'money', tab: 'progress' }) },
   ]
   return (

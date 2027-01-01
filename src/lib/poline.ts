@@ -8,6 +8,9 @@ export const PAGES = "tileos-pages 5";
 /** a line said by itself: "Floor tile, Laundry room" */
 export const named = (l: Pick<Line, "item" | "room">) => (l.room ? `${l.item}, ${l.room}` : l.item);
 
+/** everything he's paid for: its lines, and what was added since that he said yes to */
+export const withChanges = (p: { lines?: Line[]; changes?: { status: string; text: string; qty: string; amount: number }[] }): Line[] => [...(p.lines || []), ...(p.changes || []).filter((c) => c.status !== "pending").map((c) => ({ item: c.text, qty: c.qty, amount: c.amount }))];
+
 export const cash = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 /* (Dec 31, 17:04, Jacob: "I pay 3.75 and then times 186 equals to 698. He put in just 698 instead of splitting it up") to the cent, the way
  * QuickBooks adds: how many × his rate is the pay there or it isn't taken. Until then a line's pay was in whole dollars */

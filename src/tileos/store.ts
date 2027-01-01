@@ -10,6 +10,7 @@ import type { Job, Role, PersonKey, Customer, SalesPerson } from '@/tileos/data/
 import { PEOPLE, fmtMoney, TEAM0, ROLES, ACCESS, applyTeam, moveLogins, type Member } from '@/tileos/data/model'
 import { JOBS0, PRICING0, ROOMS, LOST0, CUSTOMERS, CUSTOMERS0, TILES, JOB_TILES, GROUTS, historyFor, roomPct, jobPct, hasSF, type Pricing, type Room, type HistEntry, type Tile, type Grout, type FileRec } from '@/tileos/data/jobs'
 import { DIARY0, IPOS0, type DiaryEntry, type IPO } from '@/tileos/data/field'
+import { sampleBills } from './data/bills'
 import { PREP0, NOTES0, type Prep, type Note } from '@/tileos/data/upcoming'
 import { ITEMS0, RETIRED_MATS, SADDLES, CATALOG_DEC24, type Item } from '@/tileos/data/items'
 import { QB_ITEMS, QB_SURFACE_ITEMS } from '@/tileos/data/qbitems'
@@ -131,6 +132,8 @@ export interface Rules {
   poCents?: string
   /** (Dec 31) the day prices nobody was ever paid (the middle of two others) were put right */
   crewMiddleAt?: string
+  /** (Dec 31) the installers' bills: the day they come in (0 Sunday to 6; Thursday when nobody picked), and when each one was asked for his last */
+  billDay?: number; billAsked?: Record<string, string>
   /** (Dec 28) the day QuickBooks last filled in what was missing in them */
   crewRatesAt?: string
   /** (Dec 29) and the day the drafts took his prices as they are now */
@@ -438,6 +441,8 @@ export function initialData(): Data {
   ensureTiles(d)
   /* the last four weeks of finished work — so the team report has something to show (sample only) */
   d.tasks.push(...sampleHistory(TODAY_T))
+  /* (made for today already: not moved with the sample's days) */
+  d.bills = sampleBills()
   /* 115 Park's tile paperwork is in: the store is sending enough of every tile (with the extra for cuts) */
   Object.values(d.tiles['115'] || {}).forEach((t) => {
     const on = (d.rooms['115'] || []).flatMap((r) => r.surfaces).filter((x) => x.tile === t.tag)
